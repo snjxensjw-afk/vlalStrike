@@ -115,21 +115,39 @@ public sealed class NavMesh
     private const float MaxDrop = 6f;
     private const int CacheVersion = 15;
     private const string CacheMagic = "VLNAV006";
+    // A busy junction on Turbine reaches ~150 links; the old bound of 64 made
+    // every big map's cache unreadable, so each restart rebuilt them all.
+    private const int MaxLinksPerNode = 1024;
 
     /// <summary>
     /// Navmeshes take seconds to build on the big maps. Keep a cache next to
     /// the .vlmap (keyed by map size and mtime) so a server restart is fast.
+    /// Maps embedded in the assembly have no file to sit next to, so their
+    /// cache lives in the temp folder and is keyed by the same identity.
     /// </summary>
     public static NavMesh LoadOrBuild(MapData map)
     {
-        string cachePath = map.FilePath + ".navcache";
-        long size = 0;
-        long ticks = 0;
+        string? cachePath = null;
+        long size = map.SourceSize;
+        long ticks = map.SourceTicks;
         try
         {
-            FileInfo info = new(map.FilePath);
-            size = info.Length;
-            ticks = info.LastWriteTimeUtc.Ticks;
+            if (map.Embedded)
+            {
+                Directory.CreateDirectory(EmbeddedCacheDir);
+                cachePath = Path.Combine(EmbeddedCacheDir, CacheFileName(map) + ".navcache");
+            }
+            else
+            {
+                cachePath = map.FilePath + ".navcache";
+                if (size == 0 && ticks == 0)
+                {
+                    FileInfo info = new(map.FilePath);
+                    size = info.Length;
+                    ticks = info.LastWriteTimeUtc.Ticks;
+                }
+            }
+
             if (File.Exists(cachePath))
             {
                 NavMesh? cached = TryLoadCache(cachePath, map, size, ticks);
@@ -146,15 +164,28 @@ public sealed class NavMesh
         }
 
         NavMesh nav = Build(map);
-        try
+        if (cachePath != null)
         {
-            SaveCache(cachePath, nav, size, ticks);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"nav cache save {map.Name}: {ex.Message}");
+            try
+            {
+                SaveCache(cachePath, nav, size, ticks);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"nav cache save {map.Name}: {ex.Message}");
+            }
         }
         return nav;
+    }
+
+    private static readonly string EmbeddedCacheDir =
+        Path.Combine(Path.GetTempPath(), "vlalstrike-navcache");
+
+    private static string CacheFileName(MapData map)
+    {
+        string name = map.Key.Length > 0 ? map.Key : map.Name;
+        foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        return name.Replace('/', '_');
     }
 
     private static NavMesh? TryLoadCache(string path, MapData map, long size, long ticks)
@@ -175,7 +206,7 @@ public sealed class NavMesh
                 Vector3 pos = new(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
                 Node node = new() { Pos = pos };
                 int links = br.ReadInt32();
-                if (links < 0 || links > 64) return null;
+                if (links < 0 || links > MaxLinksPerNode) return null;
                 for (int k = 0; k < links; k++)
                 {
                     int to = br.ReadInt32();

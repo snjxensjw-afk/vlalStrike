@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 
 namespace VlalStrike.Server;
@@ -47,16 +48,31 @@ public static class MapTriggers
     public static void Load(string root, Dictionary<string, MapData> maps)
     {
         string path = Path.Combine(root, "triggers.json");
-        if (!File.Exists(path))
+        string text;
+        string origin;
+        if (File.Exists(path))
         {
-            Console.WriteLine("triggers: " + path + " not found");
-            return;
+            FileInfo info = new(path);
+            Stamp = info.Length * 31 + info.LastWriteTimeUtc.Ticks;
+            text = File.ReadAllText(path);
+            origin = path;
+        }
+        else
+        {
+            // The host may ship without a maps folder: the same file is packed
+            // into the assembly at build time.
+            byte[]? embedded = EmbeddedContent.ReadAllBytes("triggers.json");
+            if (embedded == null)
+            {
+                Console.WriteLine("triggers: " + path + " not found and no embedded triggers.json");
+                return;
+            }
+            Stamp = embedded.Length * 31L + EmbeddedContent.StableHash(embedded);
+            text = Encoding.UTF8.GetString(embedded);
+            origin = "embedded triggers.json";
         }
 
-        FileInfo info = new(path);
-        Stamp = info.Length * 31 + info.LastWriteTimeUtc.Ticks;
-
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        using JsonDocument doc = JsonDocument.Parse(text);
         if (!doc.RootElement.TryGetProperty("maps", out JsonElement mapsElement))
             throw new InvalidDataException("triggers.json has no maps object");
 
@@ -115,7 +131,7 @@ public static class MapTriggers
             climbs += cl.Count;
             loadedMaps++;
         }
-        Console.WriteLine($"triggers: {loadedMaps} maps, {teleports} teleports, {climbs} climb volumes");
+        Console.WriteLine($"triggers: {loadedMaps} maps, {teleports} teleports, {climbs} climb volumes ({origin})");
     }
 
     private static Vector3 Vec(JsonElement e)

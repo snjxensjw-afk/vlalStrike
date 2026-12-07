@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -48,6 +49,11 @@ public sealed class MapData
     public string Name = "";
     public string Category = "";
     public string FilePath = "";
+    /// <summary>True when the bytes came from the archive built into the assembly.</summary>
+    public bool Embedded;
+    /// <summary>Source identity for the nav cache: byte length and write ticks.</summary>
+    public long SourceSize;
+    public long SourceTicks;
     public string Variant = "default";
     public string Key = "";
     public Vector3 Min;
@@ -81,10 +87,23 @@ public sealed class MapData
 
     public static MapData Load(string path)
     {
-        using BinaryReader br = new(File.OpenRead(path), Encoding.UTF8);
+        using FileStream stream = File.OpenRead(path);
+        MapData map = Load(stream, path);
+        map.SourceSize = stream.Length;
+        map.SourceTicks = File.GetLastWriteTimeUtc(path).Ticks;
+        return map;
+    }
+
+    /// <summary>
+    /// Parse a map from any stream. <paramref name="sourcePath"/> is only an
+    /// identity used in logs and for the nav cache; it need not exist on disk.
+    /// </summary>
+    public static MapData Load(Stream stream, string sourcePath)
+    {
+        using BinaryReader br = new(stream, Encoding.UTF8, leaveOpen: true);
         string magic = Encoding.ASCII.GetString(br.ReadBytes(8));
         if (magic != "VLMAP001")
-            throw new InvalidDataException("bad map magic in " + path);
+            throw new InvalidDataException("bad map magic in " + sourcePath);
         uint version = br.ReadUInt32();
         if (version != 1 && version != 2)
             throw new InvalidDataException("unsupported map version " + version);
@@ -93,7 +112,7 @@ public sealed class MapData
         {
             Name = br.ReadString(),
             Category = br.ReadString(),
-            FilePath = path,
+            FilePath = sourcePath,
             Variant = version >= 2 ? br.ReadString() : "default"
         };
         map.Min = ReadVec3(br);
@@ -380,6 +399,8 @@ public sealed class MapData
     }
 }
 
+public readonly record struct MapLoadStats(int Disk, int Embedded, int Failed);
+
 public static class MapStore
 {
     public static Dictionary<string, MapData> LoadAll(string root)
@@ -387,16 +408,20 @@ public static class MapStore
         return LoadAll(root, null);
     }
 
-    /// <summary>
-    /// Load every .vlmap plus, when available, the exact Unity collision dump
-    /// from <paramref name="geometryRoot"/>. Maps without a dump keep the legacy
-    /// triangle soup and are logged, so a partially exported set still runs.
-    /// </summary>
     public static Dictionary<string, MapData> LoadAll(string root, string? geometryRoot)
     {
+        return LoadAll(root, geometryRoot, out _);
+    }
+
+    /// <summary>
+    /// Load every .vlmap plus, when available, the exact Unity collision dump
+    /// from <paramref name="geometryRoot"/>. Files under <paramref name="root"/>
+    /// win; anything missing there is read from the archive embedded in the
+    /// assembly, so a host without a maps folder still gets a full map set.
+    /// </summary>
+    public static Dictionary<string, MapData> LoadAll(string root, string? geometryRoot, out MapLoadStats stats)
+    {
         Dictionary<string, MapData> maps = new(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(root))
-            throw new DirectoryNotFoundException("maps directory not found: " + root);
 
         string geometryDir = geometryRoot ?? DefaultGeometryDir(root);
         bool haveGeometry = Directory.Exists(geometryDir);
@@ -405,37 +430,119 @@ public static class MapStore
         if (!haveGeometry)
             Console.WriteLine("geometry: no Unity dump at " + geometryDir + ", server keeps legacy vlmap triangles");
 
-        foreach (string path in Directory.EnumerateFiles(root, "*.vlmap", SearchOption.AllDirectories))
+        List<MapSource> sources = new();
+        HashSet<string> diskNames = new(StringComparer.OrdinalIgnoreCase);
+        int diskLoaded = 0, embeddedLoaded = 0, failed = 0;
+
+        if (Directory.Exists(root))
         {
-            try
+            foreach (string path in Directory.EnumerateFiles(root, "*.vlmap", SearchOption.AllDirectories))
             {
-                MapData map = MapData.Load(path);
-                bool zombie = path.EndsWith(".zombie.vlmap", StringComparison.OrdinalIgnoreCase);
-                map.Variant = zombie ? "zombie" : "default";
-                map.Key = Key(map.Category, map.Name, zombie);
-                LoadProps(map, path);
-                if (TryApplyGeometry(map, geometryDir)) fromUnity++;
-                else legacy++;
-                maps[map.Key] = map;
-                if (!zombie)
-                {
-                    maps[map.Name] = map;
-                    if (map.Category.Length > 0) maps[map.Category + "/" + map.Name] = map;
-                }
-                else
-                {
-                    maps[map.Name + "#zombie"] = map;
-                    if (map.Category.Length > 0) maps[map.Category + "/" + map.Name + "#zombie"] = map;
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("map load failed " + path + ": " + ex.Message);
+                string relative = EmbeddedContent.Normalize(Path.GetRelativePath(root, path));
+                diskNames.Add(relative);
+                sources.Add(MapSource.FromDisk(path, relative));
             }
         }
+        else
+        {
+            Console.WriteLine("maps dir not found, using embedded maps only: " + root);
+        }
+
+        if (EmbeddedContent.Available)
+        {
+            foreach (ZipArchiveEntry entry in EmbeddedContent.Entries())
+            {
+                if (!entry.FullName.EndsWith(".vlmap", StringComparison.OrdinalIgnoreCase)) continue;
+                string relative = EmbeddedContent.Normalize(entry.FullName);
+                if (diskNames.Contains(relative)) continue; // a disk file overrides the embedded copy
+                sources.Add(MapSource.FromEmbedded(entry, relative));
+            }
+        }
+        else if (diskNames.Count == 0)
+        {
+            Console.WriteLine("embedded maps: no archive in the assembly");
+        }
+
+        foreach (MapSource candidate in sources)
+        {
+            MapSource source = candidate;
+            MapData? map = TryLoad(source, out string error);
+            if (map == null && !source.Embedded)
+            {
+                // A broken file on disk must not hide the map that is already
+                // inside the assembly; fall back to the embedded copy.
+                Console.WriteLine("map load failed " + source.DisplayPath + ": " + error);
+                ZipArchiveEntry? fallback = EmbeddedContent.Find(source.Relative);
+                if (fallback != null)
+                {
+                    source = MapSource.FromEmbedded(fallback, source.Relative);
+                    map = TryLoad(source, out error);
+                    if (map != null) Console.WriteLine("maps: using embedded copy of " + source.Relative);
+                    else Console.WriteLine("map load failed embedded " + source.Relative + ": " + error);
+                }
+            }
+
+            if (map == null)
+            {
+                if (source.Embedded) Console.WriteLine("map load failed " + source.DisplayPath + ": " + error);
+                failed++;
+                continue;
+            }
+
+            if (TryApplyGeometry(map, geometryDir)) fromUnity++;
+            else legacy++;
+            maps[map.Key] = map;
+            if (!map.IsZombie)
+            {
+                maps[map.Name] = map;
+                if (map.Category.Length > 0) maps[map.Category + "/" + map.Name] = map;
+            }
+            else
+            {
+                maps[map.Name + "#zombie"] = map;
+                if (map.Category.Length > 0) maps[map.Category + "/" + map.Name + "#zombie"] = map;
+            }
+            if (source.Embedded) embeddedLoaded++;
+            else diskLoaded++;
+        }
+
         MapTriggers.Load(root, maps);
         Console.WriteLine($"geometry: {fromUnity} maps from Unity dump, {legacy} legacy");
+        stats = new MapLoadStats(diskLoaded, embeddedLoaded, failed);
         return maps;
+    }
+
+    private static MapData? TryLoad(MapSource source, out string error)
+    {
+        error = "";
+        try
+        {
+            MapData map;
+            if (source.Entry != null)
+            {
+                using Stream stream = source.Entry.Open();
+                map = MapData.Load(stream, source.DisplayPath);
+                map.Embedded = true;
+                map.SourceSize = source.Entry.Length;
+                map.SourceTicks = source.Entry.LastWriteTime.UtcDateTime.Ticks;
+            }
+            else
+            {
+                map = MapData.Load(source.Path!);
+                map.Embedded = false;
+            }
+
+            bool zombie = source.Relative.EndsWith(".zombie.vlmap", StringComparison.OrdinalIgnoreCase);
+            map.Variant = zombie ? "zombie" : "default";
+            map.Key = Key(map.Category, map.Name, zombie);
+            LoadProps(map, source);
+            return map;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
     }
 
     public static string DefaultGeometryDir(string mapsRoot)
@@ -500,14 +607,35 @@ public static class MapStore
         return zombie ? key + "#zombie" : key;
     }
 
-    private static void LoadProps(MapData map, string mapPath)
+    private static void LoadProps(MapData map, MapSource source)
     {
-        string propsPath = PropsPath(mapPath);
-        if (!File.Exists(propsPath)) return;
+        string relative = PropsRelative(source.Relative);
+        string? text = null;
+        string origin = "";
+        if (source.Path != null)
+        {
+            string dir = Path.GetDirectoryName(source.Path) ?? "";
+            string propsPath = Path.Combine(dir, Path.GetFileName(relative));
+            if (File.Exists(propsPath))
+            {
+                text = File.ReadAllText(propsPath);
+                origin = propsPath;
+            }
+        }
+        if (text == null)
+        {
+            byte[]? embedded = EmbeddedContent.ReadAllBytes(relative);
+            if (embedded != null)
+            {
+                text = Encoding.UTF8.GetString(embedded);
+                origin = "embedded:" + relative;
+            }
+        }
+        if (text == null) return;
 
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(propsPath));
+            using JsonDocument doc = JsonDocument.Parse(text);
             List<BlockDef> blocks = new();
             List<ButtonDef> buttons = new();
             if (doc.RootElement.TryGetProperty("blocks", out JsonElement bs))
@@ -541,24 +669,53 @@ public static class MapStore
             }
             map.Blocks = blocks.ToArray();
             map.Buttons = buttons.ToArray();
-            Console.WriteLine($"props {map.Key}: {map.Blocks.Length} blocks, {map.Buttons.Length} buttons");
+            Console.WriteLine($"props {map.Key}: {map.Blocks.Length} blocks, {map.Buttons.Length} buttons ({origin})");
         }
         catch (Exception ex)
         {
-            Console.WriteLine("props load failed " + propsPath + ": " + ex.Message);
+            Console.WriteLine("props load failed " + origin + ": " + ex.Message);
         }
     }
 
-    private static string PropsPath(string mapPath)
+    private static string PropsRelative(string relative)
     {
-        if (mapPath.EndsWith(".zombie.vlmap", StringComparison.OrdinalIgnoreCase))
-            return mapPath[..^".zombie.vlmap".Length] + ".props.json";
-        return Path.ChangeExtension(mapPath, ".props.json");
+        if (relative.EndsWith(".zombie.vlmap", StringComparison.OrdinalIgnoreCase))
+            return relative[..^".zombie.vlmap".Length] + ".props.json";
+        return Path.ChangeExtension(relative, ".props.json").Replace('\\', '/');
     }
 
     private static Vector3 Vec(JsonElement e)
     {
         return new Vector3(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
+    }
+
+    /// <summary>One .vlmap, either on disk or inside the embedded archive.</summary>
+    private readonly struct MapSource
+    {
+        public readonly string Relative;
+        public readonly string DisplayPath;
+        public readonly string? Path;
+        public readonly ZipArchiveEntry? Entry;
+
+        private MapSource(string relative, string displayPath, string? path, ZipArchiveEntry? entry)
+        {
+            Relative = relative;
+            DisplayPath = displayPath;
+            Path = path;
+            Entry = entry;
+        }
+
+        public bool Embedded => Entry != null;
+
+        public static MapSource FromDisk(string path, string relative)
+        {
+            return new MapSource(relative, path, path, null);
+        }
+
+        public static MapSource FromEmbedded(ZipArchiveEntry entry, string relative)
+        {
+            return new MapSource(relative, "embedded:" + relative, null, entry);
+        }
     }
 }
 

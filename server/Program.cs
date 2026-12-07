@@ -20,16 +20,17 @@ Console.WriteLine("VlalStrike.Server protocol=" + Protocol.Version);
 Console.WriteLine("maps dir: " + Path.GetFullPath(config.MapsDir));
 Console.WriteLine("database: " + Path.GetFullPath(config.DbPath));
 
-Dictionary<string, MapData> maps = MapStore.LoadAll(config.MapsDir);
+Dictionary<string, MapData> maps = MapStore.LoadAll(config.MapsDir, null, out MapLoadStats loadStats);
 int uniqueMaps = maps.Values.Distinct().Count();
-Console.WriteLine("maps loaded: " + uniqueMaps);
+Console.WriteLine($"maps loaded: {uniqueMaps} (disk {loadStats.Disk}, embedded {loadStats.Embedded})");
+if (loadStats.Failed > 0) Console.WriteLine("maps failed: " + loadStats.Failed);
 if (uniqueMaps == 0)
 {
     Console.WriteLine("no maps found, exit");
     return 1;
 }
 
-MapRules rules = MapRules.Load(Path.Combine(config.MapsDir, "modes.json"));
+MapRules rules = MapRules.Load(Path.Combine(config.MapsDir, "modes.json")).FilteredTo(maps);
 
 Db db = new(config.DbPath);
 NetServer server = new(config, maps, db, rules);
@@ -176,7 +177,7 @@ static int Probe(string[] args)
 static int NavTest(string root)
 {
     Dictionary<string, MapData> maps = MapStore.LoadAll(root);
-    MapRules rules = MapRules.Load(Path.Combine(root, "modes.json"));
+    MapRules rules = MapRules.Load(Path.Combine(root, "modes.json")).FilteredTo(maps);
     List<(MapData Map, string Key)> targets = new();
     foreach (string name in rules.Tdm)
     {

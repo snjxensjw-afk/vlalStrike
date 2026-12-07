@@ -17,6 +17,12 @@ public static class Bot
     // VLAL_BOT_DIAG=1. With Diag off very little is paid in the hot path.
     public static bool Diag;
 
+    /// <summary>Per-client chatter: only with --diag, otherwise 120 bots flood the log.</summary>
+    internal static void Trace(string line)
+    {
+        if (Diag) Trace(line);
+    }
+
     private sealed class Shared
     {
         public int RoomId;
@@ -423,12 +429,12 @@ public static class Bot
                 w.Put(Protocol.Version);
                 w.Put(Token);
                 peer.Send(w, DeliveryMethod.ReliableOrdered);
-                Console.WriteLine($"[{Name}] connected, hello sent");
+                Trace($"[{Name}] connected, hello sent");
             };
             Listener.NetworkReceiveEvent += OnReceive;
             Listener.PeerDisconnectedEvent += (peer, info) =>
             {
-                Console.WriteLine($"[{Name}] disconnected: {info.Reason}");
+                Trace($"[{Name}] disconnected: {info.Reason}");
                 Peer = null;
                 Joined = false;
                 JoinedRoomId = 0;
@@ -470,14 +476,14 @@ public static class Bot
                         long gold = reader.GetLong();
                         int items = reader.GetUShort();
                         MyId = id;
-                        Console.WriteLine($"[{Name}] hello from {serverName} v{version} id={id} account={account} name=\"{name}\" money={currency} xp={xp} level={level} kd={kills}/{deaths} hs={headshots} gold={gold} items={items}");
+                        Trace($"[{Name}] hello from {serverName} v{version} id={id} account={account} name=\"{name}\" money={currency} xp={xp} level={level} kd={kills}/{deaths} hs={headshots} gold={gold} items={items}");
                         if (string.IsNullOrEmpty(name))
                         {
                             NetDataWriter w = new();
                             w.Put(Protocol.CSetName);
                             w.Put(Name);
                             peer.Send(w, DeliveryMethod.ReliableOrdered);
-                            Console.WriteLine($"[{Name}] name empty, set name sent");
+                            Trace($"[{Name}] name empty, set name sent");
                         }
                         else
                         {
@@ -488,14 +494,14 @@ public static class Bot
                     case Protocol.SNameOk:
                     {
                         string name = reader.GetString();
-                        Console.WriteLine($"[{Name}] name accepted: {name}");
+                        Trace($"[{Name}] name accepted: {name}");
                         CreateOrJoin(peer);
                         break;
                     }
                     case Protocol.SNameDeny:
                     {
                         string reason = reader.GetString();
-                        Console.WriteLine($"[{Name}] name denied: {reason}");
+                        Trace($"[{Name}] name denied: {reason}");
                         break;
                     }
                     case Protocol.SJoinOk:
@@ -559,12 +565,12 @@ public static class Bot
                         Jumps = 0;
                         StuckEvents = 0;
                         ResetMatchMemory("join");
-                        Console.WriteLine($"[{Name}] joined room={roomId} mode={mode} map={category}/{map} team={team} spawn=({x:F1},{y:F1},{z:F1}) yaw={yaw:F1} tick={tick} state={state} score={blue}:{red} timer={timer:F0} navmap={(Map != null ? "yes" : "no")} navnodes={Nav?.Nodes.Length ?? 0}");
+                        Trace($"[{Name}] joined room={roomId} mode={mode} map={category}/{map} team={team} spawn=({x:F1},{y:F1},{z:F1}) yaw={yaw:F1} tick={tick} state={state} score={blue}:{red} timer={timer:F0} navmap={(Map != null ? "yes" : "no")} navnodes={Nav?.Nodes.Length ?? 0}");
                         SendWeapon();
                         break;
                     }
                     case Protocol.SJoinDeny:
-                        Console.WriteLine($"[{Name}] denied: {reader.GetString()}");
+                        Trace($"[{Name}] denied: {reader.GetString()}");
                         if (Auto)
                         {
                             DesiredRoom = -1;
@@ -616,7 +622,7 @@ public static class Bot
                         }
                         SnapshotCount++;
                         if (SnapshotCount % 30 == 0)
-                            Console.WriteLine($"[{Name}] snap {SnapshotCount} tick={tick} state={state} score={blue}:{red} timer={timer:F0}{players}");
+                            Trace($"[{Name}] snap {SnapshotCount} tick={tick} state={state} score={blue}:{red} timer={timer:F0}{players}");
                         break;
                     }
                     case Protocol.SEvent:
@@ -690,13 +696,13 @@ public static class Bot
                                         if (!Suppressed)
                                         {
                                             Suppressed = true;
-                                            Console.WriteLine($"[suppress] {Name} hold from=({shotFrom.X:F1},{shotFrom.Y:F1},{shotFrom.Z:F1}) self={selfDist:F1} exit={exitDist:F1}");
+                                            Trace($"[suppress] {Name} hold from=({shotFrom.X:F1},{shotFrom.Y:F1},{shotFrom.Z:F1}) self={selfDist:F1} exit={exitDist:F1}");
                                         }
                                     }
                                 }
                             }
                             if (hit == 1 && hitId == MyId)
-                                Console.WriteLine($"[{Name}] hit by {shooter} head={head}");
+                                Trace($"[{Name}] hit by {shooter} head={head}");
                         }
                         else if (kind == Protocol.EDeath)
                         {
@@ -712,7 +718,7 @@ public static class Bot
                             ushort skinId = reader.GetUShort();
                             ushort damage = reader.GetUShort();
                             float px = reader.GetFloat(); float py = reader.GetFloat(); float pz = reader.GetFloat();
-                            Console.WriteLine($"[{Name}] death {killerName}#{killer} -> {victimName}#{victim} weapon={weaponId}/{skinId} slot={slot} head={head} dmg={damage} at=({px:F1},{py:F1},{pz:F1})");
+                            Trace($"[{Name}] death {killerName}#{killer} -> {victimName}#{victim} weapon={weaponId}/{skinId} slot={slot} head={head} dmg={damage} at=({px:F1},{py:F1},{pz:F1})");
                             Vector3 deathPos = new(px, py, pz);
                             if (victim != MyId && victimTeam != MyTeam && victimTeam != 0)
                             {
@@ -818,9 +824,9 @@ public static class Bot
                                     InvestigatePos = DeathPos;
                                     InvestigateUntil = ClockNow + 10f;
                                     InvestigateId = KillerId;
-                                    Console.WriteLine($"[{Name}] memory killer={KillerId} at=({DeathPos.X:F1},{DeathPos.Y:F1},{DeathPos.Z:F1})");
+                                    Trace($"[{Name}] memory killer={KillerId} at=({DeathPos.X:F1},{DeathPos.Y:F1},{DeathPos.Z:F1})");
                                 }
-                                Console.WriteLine($"[{Name}] respawn me at ({x:F1},{y:F1},{z:F1}) team={team} zombie={zombie} hp={health}/{maxHealth} slot={slot}");
+                                Trace($"[{Name}] respawn me at ({x:F1},{y:F1},{z:F1}) team={team} zombie={zombie} hp={health}/{maxHealth} slot={slot}");
                             }
                             else if (team != MyTeam && team != 0)
                             {
@@ -845,7 +851,7 @@ public static class Bot
                             float timer = reader.GetFloat();
                             string msg = reader.GetString();
                             RoundPhase = state;
-                            Console.WriteLine($"[{Name}] round state={state} score={blue}:{red} timer={timer:F0} msg={msg}");
+                            Trace($"[{Name}] round state={state} score={blue}:{red} timer={timer:F0} msg={msg}");
                         }
                         else if (kind == Protocol.EDamage)
                         {
@@ -854,7 +860,7 @@ public static class Bot
                             ushort damage = reader.GetUShort();
                             ushort health = reader.GetUShort();
                             float x = reader.GetFloat(); float y = reader.GetFloat(); float z = reader.GetFloat();
-                            if (attacker == MyId || target == MyId) Console.WriteLine($"[{Name}] damage target={target} attacker={attacker} dmg={damage} hp={health}");
+                            if (attacker == MyId || target == MyId) Trace($"[{Name}] damage target={target} attacker={attacker} dmg={damage} hp={health}");
                         }
                         else if (kind == Protocol.EWeapon)
                         {
@@ -955,7 +961,7 @@ public static class Bot
                         long gold = reader.GetLong();
                         int items = reader.GetUShort();
                         for (int i = 0; i < items; i++) reader.GetString();
-                        Console.WriteLine($"[{Name}] profile account={account} name=\"{name}\" money={currency} xp={xp} level={level} kd={kills}/{deaths} hs={headshots} gold={gold}");
+                        Trace($"[{Name}] profile account={account} name=\"{name}\" money={currency} xp={xp} level={level} kd={kills}/{deaths} hs={headshots} gold={gold}");
                         break;
                     }
                     case Protocol.SMatchResult:
@@ -965,12 +971,12 @@ public static class Bot
                         int headshots = reader.GetInt();
                         long money = reader.GetLong();
                         long xp = reader.GetLong();
-                        Console.WriteLine($"[{Name}] match result kills={kills} deaths={deaths} hs={headshots} money={money} xp={xp}");
+                        Trace($"[{Name}] match result kills={kills} deaths={deaths} hs={headshots} money={money} xp={xp}");
                         ResetMatchMemory("match result");
                         break;
                     }
                     case Protocol.SLeft:
-                        Console.WriteLine($"[{Name}] left room");
+                        Trace($"[{Name}] left room");
                         Joined = false;
                         JoinedRoomId = 0;
                         DesiredRoom = -1;
@@ -1015,17 +1021,17 @@ public static class Bot
                         Jumps = 0;
                         StuckEvents = 0;
                         ResetMatchMemory("map change");
-                        Console.WriteLine($"[{Name}] map change to {category}/{map} spawn=({x:F1},{y:F1},{z:F1}) nav={(Map != null ? "yes" : "no")} nodes={Nav?.Nodes.Length ?? 0}");
+                        Trace($"[{Name}] map change to {category}/{map} spawn=({x:F1},{y:F1},{z:F1}) nav={(Map != null ? "yes" : "no")} nodes={Nav?.Nodes.Length ?? 0}");
                         break;
                     }
                     default:
-                        Console.WriteLine($"[{Name}] packet {type}");
+                        Trace($"[{Name}] packet {type}");
                         break;
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[{Name}] packet error {ex.GetType().Name}: {ex.Message}");
+                Trace($"[{Name}] packet error {ex.GetType().Name}: {ex.Message}");
             }
             finally
             {
@@ -1039,7 +1045,7 @@ public static class Bot
             long started = Environment.TickCount64;
             nav = NavMesh.LoadOrBuild(map);
             Shared.Navs[map.Key] = nav;
-            Console.WriteLine($"[{Name}] nav {map.Key}: {nav.Nodes.Length} nodes in {Environment.TickCount64 - started} ms");
+            Trace($"[{Name}] nav {map.Key}: {nav.Nodes.Length} nodes in {Environment.TickCount64 - started} ms");
             return nav;
         }
 
@@ -1068,7 +1074,7 @@ public static class Bot
             BadThreatId = -1;
             BadThreatUntil = 0f;
             BadCamps.Clear();
-            Console.WriteLine($"[{Name}] match memory reset ({reason})");
+            Trace($"[{Name}] match memory reset ({reason})");
         }
 
         private void RememberEnemy(int id, Vector3 pos, float now, bool heard = false)
@@ -1302,7 +1308,7 @@ public static class Bot
             }
 
             if (Rng.NextDouble() < 0.10)
-                Console.WriteLine($"[tactic] {Name} mode={TacticMode} aggr={Aggression:F2} flank={FlankBias:F2} map={Map?.Key ?? "?"}");
+                Trace($"[tactic] {Name} mode={TacticMode} aggr={Aggression:F2} flank={FlankBias:F2} map={Map?.Key ?? "?"}");
         }
 
         private static float DistancePointSegment(Vector3 p, Vector3 a, Vector3 b)
@@ -1350,7 +1356,7 @@ public static class Bot
                 HasGoal = true;
                 DefenseGoal = false;
                 GoalIsClimb = goal.Y > MyPos.Y + 0.4f;
-                Console.WriteLine($"[suppress] {Name} flank after {BotTune.SuppressFlankAfter:F1}s from=({SuppressFrom.X:F1},{SuppressFrom.Y:F1},{SuppressFrom.Z:F1}) to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1})");
+                Trace($"[suppress] {Name} flank after {BotTune.SuppressFlankAfter:F1}s from=({SuppressFrom.X:F1},{SuppressFrom.Y:F1},{SuppressFrom.Z:F1}) to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1})");
                 return true;
             }
             return TrySetRoamPath(now, 8f);
@@ -1393,13 +1399,13 @@ public static class Bot
                 {
                     PathFails++;
                     if (PathFails % 200 == 1)
-                        Console.WriteLine($"[path] fail {Name} map={Map?.Key ?? "?"} from=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1})");
+                        Trace($"[path] fail {Name} map={Map?.Key ?? "?"} from=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1})");
                 }
                 else if (PathNearest && PathCalls % 400 == 1)
                 {
                     // Цель недостижима направленно: маршрут идёт к ближайшей
                     // достижимой точке. Пишем редко — только для диагностики.
-                    Console.WriteLine($"[path] nearest {Name} map={Map?.Key ?? "?"} to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1}) end=({Path[^1].X:F1},{Path[^1].Y:F1},{Path[^1].Z:F1})");
+                    Trace($"[path] nearest {Name} map={Map?.Key ?? "?"} to=({goal.X:F1},{goal.Y:F1},{goal.Z:F1}) end=({Path[^1].X:F1},{Path[^1].Y:F1},{Path[^1].Z:F1})");
                 }
             }
         }
@@ -1498,7 +1504,7 @@ public static class Bot
                 if (now >= NextClimbLogAt)
                 {
                     NextClimbLogAt = now + 1.5f;
-                    Console.WriteLine($"[climb] {Name} start from=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) top=({PathClimbTarget.X:F1},{PathClimbTarget.Y:F1},{PathClimbTarget.Z:F1}) idx={PathIndex}/{Path.Count} in={InsideClimbVolume(MyPos)}");
+                    Trace($"[climb] {Name} start from=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) top=({PathClimbTarget.X:F1},{PathClimbTarget.Y:F1},{PathClimbTarget.Z:F1}) idx={PathIndex}/{Path.Count} in={InsideClimbVolume(MyPos)}");
                 }
                 float cdy = PathClimbTarget.Y - MyPos.Y;
                 float chd = HorizontalDist(MyPos, PathClimbTarget);
@@ -1841,7 +1847,7 @@ public static class Bot
                     continue;
 
                 if (!CampSet)
-                    Console.WriteLine($"[{Name}] camp rank={rank} ({basePos.X:F1},{basePos.Y:F1},{basePos.Z:F1}) score={score:F1}");
+                    Trace($"[{Name}] camp rank={rank} ({basePos.X:F1},{basePos.Y:F1},{basePos.Z:F1}) score={score:F1}");
                 CampRank = rank;
                 CampNode = node;
                 CampPos = basePos;
@@ -1895,7 +1901,7 @@ public static class Bot
             {
                 NextHuntLogAt = now + 8f;
                 string top = picks.Count > 0 ? $"({picks[0].Pos.X:F1},{picks[0].Pos.Y:F1},{picks[0].Pos.Z:F1})" : "-";
-                Console.WriteLine($"[hunt] {Name} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) camps={camps.Count} picks={picks.Count} top={top} bad={BadCamps.Count}");
+                Trace($"[hunt] {Name} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) camps={camps.Count} picks={picks.Count} top={top} bad={BadCamps.Count}");
             }
             int tries = Math.Min(5, picks.Count);
             for (int k = 0; k < tries; k++)
@@ -1952,7 +1958,7 @@ public static class Bot
                 w.Put((byte)12);
                 peer.Send(w, DeliveryMethod.ReliableOrdered);
                 LastJoinTry = ClockNow;
-                Console.WriteLine($"[{Name}] create room map={RequestedMap} mode={CreateRoom}");
+                Trace($"[{Name}] create room map={RequestedMap} mode={CreateRoom}");
             }
             else if (JoinRoom >= 0)
             {
@@ -2192,7 +2198,7 @@ public static class Bot
             w.Put((ushort)id);
             w.Put((ushort)0);
             Peer.Send(w, DeliveryMethod.ReliableOrdered);
-            Console.WriteLine($"[{Name}] weapon slot={slot} id={id} dry={DrySwitches}");
+            Trace($"[{Name}] weapon slot={slot} id={id} dry={DrySwitches}");
         }
 
         private void SendWeapon()
@@ -2207,7 +2213,7 @@ public static class Bot
             w.Put((ushort)id);
             w.Put((ushort)skin);
             Peer.Send(w, DeliveryMethod.ReliableOrdered);
-            Console.WriteLine($"[{Name}] select weapon slot={slot} id={id}");
+            Trace($"[{Name}] select weapon slot={slot} id={id}");
         }
 
         private void UpdateAi(float now, float dt)
@@ -2325,7 +2331,7 @@ public static class Bot
                     CoverUntil = now + coverFor;
                     covering = true;
                     if (reloadGate) CoverReloads++;
-                    Console.WriteLine($"[{Name}] cover reload={reloadGate} hp={MyHealth:F0}");
+                    Trace($"[{Name}] cover reload={reloadGate} hp={MyHealth:F0}");
                 }
                 else
                 {
@@ -2487,7 +2493,7 @@ public static class Bot
                         if (CampSet && !CampReached)
                         {
                             CampReached = true;
-                            Console.WriteLine($"[{Name}] camp reached ({CampPos.X:F1},{CampPos.Y:F1},{CampPos.Z:F1}) at y={MyPos.Y:F1}");
+                            Trace($"[{Name}] camp reached ({CampPos.X:F1},{CampPos.Y:F1},{CampPos.Z:F1}) at y={MyPos.Y:F1}");
                         }
                         // On the spot: stop pacing, watch the approach.
                         wish = Vector3.Zero;
@@ -2536,7 +2542,7 @@ public static class Bot
                         // route ends there: this camp cannot be entered from
                         // this side. Drop it instead of staring at the wall.
                         BadCamps.Add(CampNode);
-                        Console.WriteLine($"[{Name}] camp unreachable below node={CampNode} dy={campDy:F1}");
+                        Trace($"[{Name}] camp unreachable below node={CampNode} dy={campDy:F1}");
                         CampSet = false;
                         CampRank = -1;
                         CampNode = -1;
@@ -2571,7 +2577,7 @@ public static class Bot
                                     BadThreatId = threatId;
                                     BadThreatUntil = now + 5f;
                                 }
-                                Console.WriteLine($"[vertical] {Name} drop threat={threatId} dy={dy:F1} map={Map?.Key ?? "?"}");
+                                Trace($"[vertical] {Name} drop threat={threatId} dy={dy:F1} map={Map?.Key ?? "?"}");
                             }
                         }
                     }
@@ -3032,7 +3038,7 @@ public static class Bot
                     {
                         BadCamps.Add(CampNode);
                         if (CircleEvents % 20 == 1)
-                            Console.WriteLine($"[circle] {Name} drop camp node={CampNode} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1})");
+                            Trace($"[circle] {Name} drop camp node={CampNode} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1})");
                         CampSet = false;
                         CampRank = -1;
                         CampNode = -1;
@@ -3041,7 +3047,7 @@ public static class Bot
                     }
                     else if (CircleEvents % 20 == 1)
                     {
-                        Console.WriteLine($"[circle] {Name} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1})");
+                        Trace($"[circle] {Name} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1})");
                     }
                     AvoidSide = -AvoidSide;
                     AvoidUntil = now + 1.8f;
@@ -3076,7 +3082,7 @@ public static class Bot
                     Stuck = 0;
                     StuckEvents++;
                     if (StuckEvents % 50 == 1)
-                        Console.WriteLine($"[stuck] {Name} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) goal=({Goal.X:F1},{Goal.Y:F1},{Goal.Z:F1}) path={Path.Count - PathIndex} camp={CampSet} def={DefenseGoal}");
+                        Trace($"[stuck] {Name} map={Map?.Key ?? "?"} at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) goal=({Goal.X:F1},{Goal.Y:F1},{Goal.Z:F1}) path={Path.Count - PathIndex} camp={CampSet} def={DefenseGoal}");
                     StrafeDir = -StrafeDir;
                     AvoidSide = -AvoidSide;
                     AvoidUntil = now + 1.2f;
@@ -3096,7 +3102,7 @@ public static class Bot
                         stuckCampDist > 0.5f && stuckCampDist < 6f)
                     {
                         BadCamps.Add(CampNode);
-                        Console.WriteLine($"[{Name}] camp unreachable node={CampNode} dist={stuckCampDist:F1}");
+                        Trace($"[{Name}] camp unreachable node={CampNode} dist={stuckCampDist:F1}");
                         CampSet = false;
                         CampRank = -1;
                         CampNode = -1;
@@ -3129,7 +3135,7 @@ public static class Bot
                         if (DefenseGoal && CampSet && CampNode >= 0)
                         {
                             BadCamps.Add(CampNode);
-                            Console.WriteLine($"[{Name}] stuck drop camp node={CampNode} dist={stuckCampDist:F1}");
+                            Trace($"[{Name}] stuck drop camp node={CampNode} dist={stuckCampDist:F1}");
                             CampSet = false;
                             CampRank = -1;
                             CampNode = -1;
@@ -3147,7 +3153,7 @@ public static class Bot
             }
 
             if (WasClimbing && !PathClimbing)
-                Console.WriteLine($"[climb] {Name} exit at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) goal=({Goal.X:F1},{Goal.Y:F1},{Goal.Z:F1})");
+                Trace($"[climb] {Name} exit at=({MyPos.X:F1},{MyPos.Y:F1},{MyPos.Z:F1}) goal=({Goal.X:F1},{Goal.Y:F1},{Goal.Z:F1})");
             WasClimbing = PathClimbing;
 
             OutWish = wish;
@@ -3395,11 +3401,11 @@ public static class Bot
             if (Diag)
             {
                 DiagReact.Add((float)ms);
-                Console.WriteLine($"[react] {Name} {ms:F0}ms dist={visibleDist:F1} skill={AimSkill:F2} ang0={ang0:F1}");
+                Trace($"[react] {Name} {ms:F0}ms dist={visibleDist:F1} skill={AimSkill:F2} ang0={ang0:F1}");
             }
             else if (ReactCount % 50 == 1)
             {
-                Console.WriteLine($"[react] {Name} {ms:F0}ms dist={visibleDist:F1} skill={AimSkill:F2} ang0={ang0:F1}");
+                Trace($"[react] {Name} {ms:F0}ms dist={visibleDist:F1} skill={AimSkill:F2} ang0={ang0:F1}");
             }
         }
 
@@ -4259,13 +4265,19 @@ public static class Bot
             _minTarget = Math.Max(1, minTarget);
             _maxTarget = Math.Max(_minTarget, Math.Min(maxTarget, Math.Max(1, clients.Count)));
             _targetRooms = Math.Clamp(rooms, 1, 64);
+            IReadOnlyList<string> tdmMaps = ModeMaps(GameMode.Tdm);
+            IReadOnlyList<string> zombieMaps = ModeMaps(GameMode.Zombie);
             _zombieRooms = Math.Clamp((int)MathF.Round(_targetRooms * 0.4f), 1, _targetRooms);
+            // A map set without zombie variants must not waste every room
+            // attempt on a mode that cannot open; shift those rooms to tdm.
+            if (zombieMaps.Count == 0) _zombieRooms = 0;
+            else if (tdmMaps.Count == 0) _zombieRooms = _targetRooms;
             _tdmRooms = _targetRooms - _zombieRooms;
             _target = _minTarget + _rng.Next(_maxTarget - _minTarget + 1);
             TargetNow = _target;
-            RefillQueue(_tdmQueue, ModeMaps(GameMode.Tdm));
-            RefillQueue(_zombieQueue, ModeMaps(GameMode.Zombie));
-            Console.WriteLine($"[auto] target {_target} bots, {_targetRooms} rooms ({_tdmRooms} tdm + {_zombieRooms} zombie), {_maxTarget} clients");
+            RefillQueue(_tdmQueue, tdmMaps);
+            RefillQueue(_zombieQueue, zombieMaps);
+            Trace($"[auto] target {_target} bots, {_targetRooms} rooms ({_tdmRooms} tdm + {_zombieRooms} zombie), {_maxTarget} clients");
         }
 
         private IReadOnlyList<string> ModeMaps(GameMode mode)
@@ -4310,7 +4322,7 @@ public static class Bot
                 _firstSeen.TryAdd(bot.JoinedRoomId, now);
                 if (!string.IsNullOrEmpty(bot.JoinedMap)) _botRoomMaps[bot.JoinedRoomId] = bot.JoinedMap;
                 _botRoomModes[bot.JoinedRoomId] = bot.JoinedMode;
-                Console.WriteLine($"[auto] bot room {bot.JoinedRoomId} {bot.JoinedMap} mode={bot.JoinedMode}");
+                Trace($"[auto] bot room {bot.JoinedRoomId} {bot.JoinedMap} mode={bot.JoinedMode}");
             }
 
             if (freshList && live.Count > 0)
@@ -4352,7 +4364,7 @@ public static class Bot
                 _nextTargetAt = now + 600f;
                 _target = _minTarget + _rng.Next(_maxTarget - _minTarget + 1);
                 TargetNow = _target;
-                Console.WriteLine($"[auto] target bots now {_target}");
+                Trace($"[auto] target bots now {_target}");
             }
 
             int pendingTdm = 0, pendingZombie = 0, pendingCreates = 0;
@@ -4396,7 +4408,7 @@ public static class Bot
                 }
                 else if (needZombie) makeZombie = true;
                 else if (needTdm) makeZombie = false;
-                else makeZombie = _rng.NextDouble() < 0.4;
+                else makeZombie = _zombieRooms > 0 && _rng.NextDouble() < 0.4;
 
                 BotClient? creator = FindFreeClient();
                 if (creator != null)
@@ -4523,7 +4535,7 @@ public static class Bot
             MapData? map = PickMap(mode);
             if (map == null)
             {
-                Console.WriteLine($"[auto] no whitelisted map for mode {mode}");
+                Trace($"[auto] no whitelisted map for mode {mode}");
                 return false;
             }
 
@@ -4533,7 +4545,7 @@ public static class Bot
             creator.DesiredRoom = 0;
             creator.LastJoinTry = 0f;
             creator.AutoCreatedRoom = false;
-            Console.WriteLine($"[auto] {creator.Name} creates {(mode == (byte)GameMode.Zombie ? "zombie" : "tdm")} room on {map.Name}");
+            Trace($"[auto] {creator.Name} creates {(mode == (byte)GameMode.Zombie ? "zombie" : "tdm")} room on {map.Name}");
             return true;
         }
 
@@ -4678,7 +4690,7 @@ public static class Bot
             WarmNavs();
             _thread = new Thread(Loop) { IsBackground = true, Name = "VlalBots" };
             _thread.Start();
-            Console.WriteLine($"[bots] in-process host: {_clients.Count} clients -> {_host}:{_port}");
+            Trace($"[bots] in-process host: {_clients.Count} clients -> {_host}:{_port}");
         }
 
         private void WarmNavs()
@@ -4696,14 +4708,14 @@ public static class Bot
                 if (seen.Add(map.Key)) maps.Add(map);
             }
 
-            Console.WriteLine($"[bots] warming {maps.Count} navmeshes");
+            Trace($"[bots] warming {maps.Count} navmeshes");
             long started = Environment.TickCount64;
             Parallel.ForEach(maps, map =>
             {
                 NavMesh nav = NavMesh.LoadOrBuild(map);
                 lock (_shared.Navs) _shared.Navs[map.Key] = nav;
             });
-            Console.WriteLine($"[bots] navmeshes ready in {Environment.TickCount64 - started} ms");
+            Trace($"[bots] navmeshes ready in {Environment.TickCount64 - started} ms");
         }
 
         private void Loop()
@@ -4806,7 +4818,7 @@ public static class Bot
         float Pick(float q) => react.Count == 0
             ? 0f
             : react[Math.Clamp((int)(q * (react.Count - 1) + 0.5f), 0, react.Count - 1)];
-        Console.WriteLine($"[diag] bots={bots} visible={visible:F1} fire={fire:F1} " +
+        Trace($"[diag] bots={bots} visible={visible:F1} fire={fire:F1} " +
                           $"duty={(visible > 0f ? 100f * fire / visible : 0f):F1} " +
                           $"zero={zero:F1} zeroPct={(visible > 0f ? 100f * zero / visible : 0f):F1} " +
                           $"maxSilence={maxSilence:F2} maxYaw={maxYaw:F1} " +
@@ -4878,11 +4890,11 @@ public static class Bot
             Dictionary<string, MapData> loaded = MapStore.LoadAll(mapsDir);
             foreach (KeyValuePair<string, MapData> kv in loaded)
                 shared.Maps[kv.Key] = kv.Value;
-            Console.WriteLine($"bot maps loaded: {loaded.Values.Distinct().Count()}");
+            Trace($"bot maps loaded: {loaded.Values.Distinct().Count()}");
         }
         catch (Exception ex)
         {
-            Console.WriteLine("bot maps not loaded: " + ex.Message);
+            Trace("bot maps not loaded: " + ex.Message);
         }
 
         List<BotClient> clients = new();
@@ -4925,7 +4937,7 @@ public static class Bot
             if (!left && leaveAfter > 0f && now >= leaveAfter)
             {
                 left = true;
-                Console.WriteLine("leave requested");
+                Trace("leave requested");
                 foreach (BotClient bot in clients)
                 {
                     if (bot.Joined) bot.LeaveRoom();
@@ -4940,7 +4952,7 @@ public static class Bot
             bot.Net.Stop();
         }
         PrintDiag(clients);
-        Console.WriteLine("bot done");
+        Trace("bot done");
         return 0;
     }
 
