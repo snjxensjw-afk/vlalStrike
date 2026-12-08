@@ -92,6 +92,7 @@ internal static class Program
         Tests.Add(("spread: 10 AK shots spend 10 rounds and cap the crosshair, 1 s decays it to 5", AccuracyGrowthAndDecay));
         Tests.Add(("anti-cheat: repeated weapon selection cannot reset spread or bypass switch cooldown", WeaponReselectCannotResetSpread));
         Tests.Add(("shotgun: one trigger pull fires every pellet and each pellet does zone damage", ShotgunPelletsDamage));
+        Tests.Add(("damage: the server damage boundary rejects friendly fire", FriendlyFireRejected));
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
@@ -632,6 +633,28 @@ internal static class Program
     /// shell. The target is put right in front of the muzzle so every pellet
     /// hits the body.
     /// </summary>
+    private static void FriendlyFireRejected()
+    {
+        using Arena a = new(GameMode.Tdm, MovementTests.Builder.Flat());
+        Player shooter = a.P;
+        Player ally = a.AddDummy(2);
+        ally.Team = shooter.Team;
+        ally.Position = shooter.Position + new Vector3(0f, 0f, 1.5f);
+        ally.SpawnProtect = 0f;
+        ally.Health = 1000;
+        ally.MaxHealth = 1000;
+
+        shooter.Yaw = 0f;
+        shooter.Pitch = 0f;
+        shooter.RewindOverrideSeconds = 0f;
+        shooter.Buttons = Protocol.BtnFire;
+        a.Step(0.02f, 0.02f);
+        shooter.Buttons = 0;
+
+        Check.Eq(1000, ally.Health, "a teammate cannot receive damage from a server-resolved shot");
+        Check.True(ally.Alive, "friendly fire cannot kill a teammate");
+    }
+
     private static void ShotgunPelletsDamage()
     {
         // Flat floor, fixed spawns: this test is about pellets, not about the
