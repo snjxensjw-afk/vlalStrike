@@ -2128,21 +2128,30 @@ internal sealed class Arena : IDisposable
 
     private static void AimRotationRateLimited()
     {
-        AimRules.ClampAngles(0f, 0f, 180f, 80f, out float yaw, out float pitch, out bool clamped);
+        AimRules.ClampAngles(0f, 0f, 180f, 80f, 60f, 40f,
+            out float yaw, out float pitch, out bool clamped);
         Check.True(clamped, "large aim snap should be clamped");
-        Check.Near(AimRules.MaxYawDeltaPerFrame, yaw, 0.001f, "yaw must advance only by the per-frame limit");
-        Check.Near(AimRules.MaxPitchDeltaPerFrame, pitch, 0.001f, "pitch must advance only by the per-frame limit");
+        Check.Near(60f, yaw, 0.001f, "yaw must stay within the tick budget");
+        Check.Near(40f, pitch, 0.001f, "pitch must stay within the tick budget");
 
-        AimRules.ClampAngles(350f, 0f, 10f, 5f, out yaw, out pitch, out clamped);
+        // A second queued frame in the same server tick receives no extra budget.
+        AimRules.ClampAngles(yaw, pitch, 180f, 80f, 0f, 0f,
+            out float burstYaw, out float burstPitch, out clamped);
+        Check.True(clamped, "a packet burst must not multiply the turn budget");
+        Check.Near(60f, burstYaw, 0.001f, "burst yaw remains capped");
+        Check.Near(40f, burstPitch, 0.001f, "burst pitch remains capped");
+
+        AimRules.ClampAngles(350f, 0f, 10f, 5f, 60f, 40f,
+            out yaw, out pitch, out clamped);
         Check.True(!clamped, "small turn across 360 degrees must remain valid");
         Check.Near(10f, yaw, 0.001f, "wrapped yaw result");
         Check.Near(5f, pitch, 0.001f, "normal pitch result");
 
-        AimRules.ClampAngles(10f, 0f, 350f, -5f, out yaw, out pitch, out clamped);
+        AimRules.ClampAngles(10f, 0f, 350f, -5f, 60f, 40f,
+            out yaw, out pitch, out clamped);
         Check.True(!clamped, "small reverse turn across 0 degrees must remain valid");
         Check.Near(350f, yaw, 0.001f, "reverse wrapped yaw result");
     }
-
 }
 
 /// <summary>Real LiteNetLib client speaking the wire protocol to NetServer.</summary>
