@@ -474,6 +474,8 @@ public sealed class Room
                             {
                                 p.AimRateClampCount++;
                                 p.LastAimClampAt = now;
+                                if (p.AimRateClampCount % 10 == 0)
+                                    RecordSuspicion(p, "aim_rate_clamp", 2, $"cumulative clamps={p.AimRateClampCount}", now);
                                 if (Verbose && now - p.LastPosLog > 1f)
                                 {
                                     p.LastPosLog = now;
@@ -934,6 +936,19 @@ public sealed class Room
         return false;
     }
 
+    private void RecordSuspicion(Player p, string category, int points, string details, float now)
+    {
+        if (p.IsBot || string.IsNullOrEmpty(p.AccountId)) return;
+        var status = _db.RecordAntiCheatSignal(p.AccountId, category, points, details);
+        if (!status.Recorded) return;
+        Console.WriteLine($"[anticheat-dossier] {p.Name}#{p.Id} category={category} score={status.TrustScore} details={details}");
+        if (status.BanUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        {
+            Console.WriteLine($"[anticheat-ban] temporary account block until={status.BanUntil} account={p.AccountId}");
+            p.Peer.Disconnect();
+        }
+    }
+
     private void ApplyMovement(Player p, float now, float dt)
     {
         MoveInput input = new()
@@ -973,6 +988,7 @@ public sealed class Room
             // of cheating (map transitions and physics edge cases can occur).
             p.MovementSpeedClampCount++;
             p.LastMovementAnomalyAt = now;
+            RecordSuspicion(p, "movement_speed_clamp", 5, $"horizontal speed={horizontal:F2}", now);
             if (Verbose && now - p.LastPosLog > 0.5f)
             {
                 p.LastPosLog = now;
@@ -997,6 +1013,8 @@ public sealed class Room
             {
                 p.MovementDepenetrationCount++;
                 p.LastMovementAnomalyAt = now;
+                // Small weight: legitimate map collision corrections can occur.
+                RecordSuspicion(p, "movement_depenetration", 1, $"correction={MathF.Sqrt(depenetrationSquared):F2}m", now);
                 if (Verbose && now - p.LastPosLog > 0.5f)
                 {
                     p.LastPosLog = now;
@@ -1017,6 +1035,7 @@ public sealed class Room
         {
             p.InvalidMovementResetCount++;
             p.LastMovementAnomalyAt = now;
+            RecordSuspicion(p, "invalid_movement_state", 12, "non-finite server movement state reset", now);
             if (Verbose)
                 Console.WriteLine($"[movement-audit] invalid-state-reset {p.Name}#{p.Id} count={p.InvalidMovementResetCount}");
             Vector3 safe;
