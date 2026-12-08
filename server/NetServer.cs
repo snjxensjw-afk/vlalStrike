@@ -252,6 +252,22 @@ public sealed class NetServer
                         byte weaponSlot = reader.GetByte();
                         int weaponId = reader.GetUShort();
                         int weaponSkinId = reader.GetUShort();
+
+                        // The gate is deliberately opt-in until trusted legacy
+                        // inventory migration is complete. Zombie loadouts are
+                        // server-forced by Room.SelectWeapon and need no purchase.
+                        if (_config.RequireOwnedLoadout && !session.Player.Zombie)
+                        {
+                            if (weaponId <= 0 ||
+                                !_db.OwnsWeapon(session.AccountId, weaponId) ||
+                                !_db.OwnsWeaponSkin(session.AccountId, weaponId, weaponSkinId))
+                            {
+                                if (_config.Verbose)
+                                    Log($"loadout denied account={session.AccountId} weapon={weaponId} skin={weaponSkinId}");
+                                break;
+                            }
+                        }
+
                         session.Room.SelectWeapon(session.Player, weaponSlot, weaponId, weaponSkinId, now);
                     }
                     break;
