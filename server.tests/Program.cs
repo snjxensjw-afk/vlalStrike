@@ -83,6 +83,7 @@ internal static class Program
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
+        Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
@@ -2122,6 +2123,24 @@ internal sealed class Arena : IDisposable
         Check.True(!TestDb.TryLinkFirebaseUid("missing-account-" + suffix, "other-" + suffix),
             "linking must not create an account");
         Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
+    }
+
+
+    private static void AimRotationRateLimited()
+    {
+        AimRules.ClampAngles(0f, 0f, 180f, 80f, out float yaw, out float pitch, out bool clamped);
+        Check.True(clamped, "large aim snap should be clamped");
+        Check.Near(AimRules.MaxYawDeltaPerFrame, yaw, 0.001f, "yaw must advance only by the per-frame limit");
+        Check.Near(AimRules.MaxPitchDeltaPerFrame, pitch, 0.001f, "pitch must advance only by the per-frame limit");
+
+        AimRules.ClampAngles(350f, 0f, 10f, 5f, out yaw, out pitch, out clamped);
+        Check.True(!clamped, "small turn across 360 degrees must remain valid");
+        Check.Near(10f, yaw, 0.001f, "wrapped yaw result");
+        Check.Near(5f, pitch, 0.001f, "normal pitch result");
+
+        AimRules.ClampAngles(10f, 0f, 350f, -5f, out yaw, out pitch, out clamped);
+        Check.True(!clamped, "small reverse turn across 0 degrees must remain valid");
+        Check.Near(350f, yaw, 0.001f, "reverse wrapped yaw result");
     }
 
 }
