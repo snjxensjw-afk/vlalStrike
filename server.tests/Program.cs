@@ -1194,6 +1194,17 @@ internal static class Program
             Check.Eq(0, server.Rooms.PlayerCount, "oversized packet cannot trigger room actions");
             Check.True(!client.WasDisconnected, "one oversized packet does not automatically ban or disconnect");
 
+            // Truncated fixed-width fields are caught at the packet boundary.
+            for (int i = 0; i < 8; i++)
+            {
+                NetDataWriter truncated = new();
+                truncated.Put(Protocol.CHello); // missing version and token
+                client.Send(truncated);
+            }
+            client.PumpFor(0.2f);
+            Check.Eq(8L, server.PacketHandlerErrors, "all truncated packets are counted");
+            Check.True(!client.WasDisconnected, "malformed packets are dropped without an automatic ban");
+
             // A normal handshake and room creation must still work afterwards.
             client.Hello();
             client.SetName();
