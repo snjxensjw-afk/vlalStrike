@@ -10,6 +10,9 @@ public sealed class AntiCheatSystem
 {
     private readonly Db _db;
 
+    /// <summary>Raised whenever an account is found to be blocked, including duplicate reports.</summary>
+    public event Action<string>? AccountBlocked;
+
     public AntiCheatSystem(Db db) => _db = db;
 
     /// <summary>
@@ -44,6 +47,10 @@ public sealed class AntiCheatSystem
 
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (!IsBlocked(status.BanUntil, now)) return;
+
+        // Notify the network host so every live session for this account is
+        // disconnected, not only the player object that emitted this signal.
+        AccountBlocked?.Invoke(player.AccountId);
 
         if (status.BanUntil == long.MaxValue)
             Console.WriteLine($"[anticheat-ban] permanent account block account={player.AccountId}");
