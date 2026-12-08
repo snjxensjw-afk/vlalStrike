@@ -44,6 +44,9 @@ public sealed class Player
     public float MoveAcc;
     public float Yaw;
     public float Pitch;
+    public bool AimInitialized;
+    public long AimRateClampCount;
+    public float LastAimClampAt;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -438,8 +441,31 @@ public sealed class Room
                         InputFrame frame = _inputFrames[i];
                         p.MoveX = frame.MoveX;
                         p.MoveZ = frame.MoveZ;
-                        p.Yaw = frame.Yaw;
-                        p.Pitch = frame.Pitch;
+                        if (!p.AimInitialized)
+                        {
+                            // Permit one initial camera alignment after joining.
+                            // Every subsequent aim change is rate-limited server-side.
+                            p.Yaw = frame.Yaw;
+                            p.Pitch = frame.Pitch;
+                            p.AimInitialized = true;
+                        }
+                        else
+                        {
+                            AimRules.ClampAngles(p.Yaw, p.Pitch, frame.Yaw, frame.Pitch,
+                                out float safeYaw, out float safePitch, out bool clamped);
+                            p.Yaw = safeYaw;
+                            p.Pitch = safePitch;
+                            if (clamped)
+                            {
+                                p.AimRateClampCount++;
+                                p.LastAimClampAt = now;
+                                if (Verbose && now - p.LastPosLog > 1f)
+                                {
+                                    p.LastPosLog = now;
+                                    Console.WriteLine($"[aim-audit] rate-clamp {p.Name}#{p.Id} count={p.AimRateClampCount}");
+                                }
+                            }
+                        }
                         p.Buttons = frame.Buttons;
                         p.Crouch = (frame.Buttons & Protocol.BtnCrouch) != 0;
                         p.LastInputSeq = frame.Seq;
