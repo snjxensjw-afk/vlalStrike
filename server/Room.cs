@@ -52,6 +52,7 @@ public sealed class Player
     // legitimate). The server still never applies damage through the wall.
     public long OccludedShotCount;
     public float LastOccludedShotAt;
+    public float LastOccludedShotLog;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -1336,9 +1337,9 @@ public sealed class Room
                     p.OccludedShotCount++;
                     p.LastOccludedShotAt = now;
                     occlusionAuditedThisShot = true;
-                    if (Verbose && now - p.LastPosLog > 1f)
+                    if (Verbose && now - p.LastOccludedShotLog > 1f)
                     {
-                        p.LastPosLog = now;
+                        p.LastOccludedShotLog = now;
                         Console.WriteLine($"[shot-audit] occluded-enemy-ray {p.Name}#{p.Id} count={p.OccludedShotCount} wall={worldDist:F2} target={behindWallDistance:F2}");
                     }
                 }
