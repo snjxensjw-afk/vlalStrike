@@ -36,6 +36,9 @@ public static class AimRules
         return value < 0f ? value + 360f : value;
     }
 
+    public static float AngularDistance(float from, float to) =>
+        MathF.Abs(SignedDelta(NormalizeYaw(from), NormalizeYaw(to)));
+
     private static float SignedDelta(float from, float to)
     {
         float delta = (to - from + 540f) % 360f - 180f;
