@@ -85,6 +85,7 @@ internal static class Program
         Tests.Add(("ammo: empty mag reloads, trigger does nothing and spends nothing mid-reload", AmmoReloadCycle));
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
+        Tests.Add(("inventory: enabled loadout gate denies unowned weapons and accepts server-granted weapons", OwnedLoadoutGateRequiresServerInventory));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("identity: Firebase ID tokens verify RS256 signature and project/time claims", FirebaseIdTokenVerifierValidatesTokens));
         Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
@@ -1198,7 +1199,7 @@ internal static class Program
 
     // ------------------------------------------------------- protocol v7 wire
 
-    private static (NetServer Server, int Port) StartBareServer(string tag, float idleTimeout = 60f)
+    private static (NetServer Server, int Port) StartBareServer(string tag, float idleTimeout = 60f, bool requireOwnedLoadout = false)
     {
         Dictionary<string, MapData> maps = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -1212,6 +1213,7 @@ internal static class Program
             Port = port,
             IdleTimeout = idleTimeout,
             BotsEnabled = false,
+            RequireOwnedLoadout = requireOwnedLoadout,
             TickRate = 30
         };
         string dir = Path.Combine(TempRoot, "r31-" + tag);
@@ -1219,6 +1221,49 @@ internal static class Program
         NetServer server = new(config, maps, new Db(Path.Combine(dir, tag + ".db")), MapRules.Default);
         Check.True(server.Start(), "test server listens on 127.0.0.1:" + port);
         return (server, port);
+    }
+
+    private static void OwnedLoadoutGateRequiresServerInventory()
+    {
+        (NetServer server, int port) = StartBareServer("owned-loadout-gate", requireOwnedLoadout: true);
+        using TestClient client = new(port, server, "owned-loadout-gate");
+        try
+        {
+            client.WaitConnected();
+            client.Hello();
+            client.SetName();
+            (int roomId, _) = client.CreateRoom();
+            client.PumpFor(0.1f);
+
+            Room room = server.Rooms.Get(roomId) ?? throw new CheckException("test room missing");
+            Player player = room.Players.Values.First();
+            int originalWeapon = player.WeaponId;
+
+            NetDataWriter selectM4 = new();
+            selectM4.Put(Protocol.CSelectWeapon);
+            selectM4.Put((byte)2);
+            selectM4.Put((ushort)5); // M4A1: valid primary weapon, not granted to a fresh account.
+            selectM4.Put((ushort)0);
+            client.Send(selectM4);
+            client.PumpFor(0.1f);
+            Check.Eq(originalWeapon, player.WeaponId,
+                "an unowned weapon is refused before Room.SelectWeapon can change the loadout");
+
+            Db db = (Db)(typeof(NetServer).GetField("_db",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(server)
+                ?? throw new CheckException("NetServer DB field missing"));
+            db.Grant(player.AccountId, "weapon:5", "weapon");
+
+            client.Send(selectM4);
+            client.PumpFor(0.1f);
+            Check.Eq(5, player.WeaponId,
+                "the same request succeeds after the server inventory grants the weapon");
+        }
+        finally
+        {
+            client.Stop();
+            server.Stop();
+        }
     }
 
     private static void OversizedClientPacketIsDropped()
