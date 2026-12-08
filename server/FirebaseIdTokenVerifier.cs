@@ -24,17 +24,19 @@ public sealed class FirebaseIdTokenVerifier
     };
 
     private readonly string _projectId;
+    private readonly HttpClient _http;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private Dictionary<string, X509Certificate2> _certificates = new(StringComparer.Ordinal);
     private DateTimeOffset _certificatesExpireAt = DateTimeOffset.MinValue;
 
-    public FirebaseIdTokenVerifier(string projectId)
+    public FirebaseIdTokenVerifier(string projectId, HttpClient? httpClient = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || projectId.Length > 128 ||
             projectId.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
             throw new ArgumentException("A valid Firebase project ID is required.", nameof(projectId));
 
         _projectId = projectId;
+        _http = httpClient ?? Http;
     }
 
     /// <summary>
@@ -61,7 +63,9 @@ public sealed class FirebaseIdTokenVerifier
             JsonElement header = headerDoc.RootElement;
             JsonElement payload = payloadDoc.RootElement;
 
-            if (!header.TryGetProperty("alg", out JsonElement alg) ||
+            if (!header.TryGetProperty("typ", out JsonElement typ) ||
+                typ.ValueKind != JsonValueKind.String || typ.GetString() != "JWT" ||
+                !header.TryGetProperty("alg", out JsonElement alg) ||
                 alg.ValueKind != JsonValueKind.String || alg.GetString() != "RS256" ||
                 !header.TryGetProperty("kid", out JsonElement kidElement) ||
                 kidElement.ValueKind != JsonValueKind.String)
@@ -81,6 +85,11 @@ public sealed class FirebaseIdTokenVerifier
                 if (!certs.TryGetValue(kid, out certificate))
                     return null;
             }
+
+            DateTime utcNow = DateTime.UtcNow;
+            if (certificate.NotBefore.ToUniversalTime() > utcNow.Add(ClockSkew) ||
+                certificate.NotAfter.ToUniversalTime() < utcNow.Subtract(ClockSkew))
+                return null;
 
             using RSA? rsa = certificate.GetRSAPublicKey();
             if (rsa == null) return null;
@@ -109,7 +118,8 @@ public sealed class FirebaseIdTokenVerifier
                 issued > now + ClockSkew ||
                 authenticated > now + ClockSkew ||
                 issued > expires ||
-                authenticated > expires)
+                authenticated > expires ||
+                authenticated > issued + ClockSkew)
                 return null;
 
             if (payload.TryGetProperty("nbf", out JsonElement nbfElement))
@@ -150,7 +160,7 @@ public sealed class FirebaseIdTokenVerifier
                 DateTimeOffset.UtcNow < _certificatesExpireAt)
                 return;
 
-            using HttpResponseMessage response = await Http.GetAsync(
+            using HttpResponseMessage response = await _http.GetAsync(
                 CertificateUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
