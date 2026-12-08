@@ -14,8 +14,8 @@ or live-match checks have evidence.
 - [x] New permanent bans occur only when trust reaches exactly zero.
 - [x] Repeated events are coalesced without skipping an already-active ban check.
 - [x] Compile and execute the server regression suite in GitHub Actions:
-      .NET 8 build succeeded and all 83 tests passed on commit
-      `a305ded8ffabca9c2bae58bb74465e82a06d21d6`.
+      .NET 8 build succeeded and all 86 tests passed on commit
+      `5cd973d9df4799e1d68b2815d450e909e14386da`.
 - [ ] Validate the complete system in a real match with normal and adversarial
       clients; no false-positive-free claim before this is done.
 
@@ -77,11 +77,15 @@ exist, but the current live handshake still uses a persistent bearer token.
 Firebase verifier is not yet wired to the handshake; Firebase client SDK /
 token acquisition is not installed in the current client project.
 
+- [x] Test the standalone verifier against a generated RS256 certificate,
+      valid UID, tampered signature, wrong audience, and expired token.
 - [ ] Integrate Firebase ID-token acquisition on a supported client build.
 - [ ] Require server verification before associating an authenticated session
       with a Firebase UID.
 - [ ] Link only verified UIDs to existing accounts using a migration safe for
       existing players; do not merge identities based on client claims.
+- [x] Test the opt-in server loadout gate end-to-end: unowned weapons are
+      rejected and server-granted weapons are accepted.
 - [ ] Make weapon, upgrade, and skin ownership server-authoritative using the
       actual account data schema and purchase source.
 - [ ] Reject replayed, expired, wrong-project, or malformed credentials.
@@ -115,8 +119,8 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 ### 8. Build, CI, and release evidence
 - [x] Add .NET 8 CI workflow to build the server and execute the custom
       regression runner on pushes to this branch and pull requests to main.
-- [x] Observe a successful CI run: build succeeded and 84/84 server tests passed
-      on commit `80c689a5e62a901edcd410374bfe5e817e105902`.
+- [x] Observe a successful CI run: build succeeded and 86/86 server tests passed
+      on commit `5cd973d9df4799e1d68b2815d450e909e14386da`.
 - [ ] Add client-side Unity build validation where the environment permits.
 - [ ] Run server load/fuzz tests and record resource ceilings.
 - [ ] Run end-to-end matches on physical Android devices.
@@ -151,7 +155,10 @@ legitimate players safe from erroneous permanent bans.
 - Added a real two-client test proving a permanent account block disconnects
   both active sessions sharing the same account.
 - Latest observed GitHub Actions run: successful .NET 8 build and
-  **84/84 tests passed** on `80c689a5e62a901edcd410374bfe5e817e105902`.
+  **86/86 tests passed** on `5cd973d9df4799e1d68b2815d450e909e14386da`.
+- Firebase verifier tests now exercise a real generated RSA keypair and signed
+  JWTs; they validate signature, audience, expiry, and UID extraction. This
+  still does not activate the verifier in the live handshake.
 
 ## Known release blockers (do not mark complete without these)
 
@@ -169,9 +176,11 @@ legitimate players safe from erroneous permanent bans.
   Replacing it safely requires a real Firebase Auth client flow and a
   migration plan approved by the Firebase project owner.
 - `RequireOwnedLoadout` remains disabled by default. The server-side ownership
-  checks are present, but the existing Firebase weapon/upgrade/skin records
-  have not been migrated into the server inventory. Enabling the flag before
-  migration would reject legitimate players.
+  checks and opt-in gate are tested, but the existing Firebase weapon/upgrade/
+  skin records have not been migrated into the server inventory. The server
+  currently uses base weapon stats; purchased upgrade tiers are not yet
+  authoritative in combat. Enabling the flag before migration would reject
+  legitimate players.
 - Android root/emulator checks are local heuristics only. Play Integrity /
   Firebase App Check has not been installed, configured, or enforced by the
   server; release signing and Firebase project linkage are still required.
