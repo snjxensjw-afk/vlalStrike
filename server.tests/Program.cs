@@ -99,6 +99,7 @@ internal static class Program
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
         Tests.Add(("idle: silent session is removed from the room, pinging one is not (--idle-timeout 5)", IdleTimeoutKicksSilentPlayer));
+        Tests.Add(("idle: unauthenticated and lobby sessions are disconnected when idle", IdleTimeoutDisconnectsIdleLobbySessions));
         Tests.Add(("input queue: seq order, duplicates and rollbacks are dropped", InputQueueSeqOrder));
         Tests.Add(("input queue: at most 8 frames per server tick, drain does not reset the window", InputQueuePerTickLimit));
         Tests.Add(("input queue: overflow keeps 256 in order and drops the newest", InputQueueOverflow));
@@ -905,6 +906,40 @@ internal static class Program
     }
 
     // ----------------------------------------------------------------- idle
+
+    private static void IdleTimeoutDisconnectsIdleLobbySessions()
+    {
+        (NetServer server, int port) = StartBareServer("idle-lobby");
+        using TestClient unauthenticated = new(port, server, "idleNoHello");
+        using TestClient lobby = new(port, server, "idleLobby");
+        try
+        {
+            unauthenticated.WaitConnected();
+            lobby.WaitConnected();
+            lobby.Hello();
+            lobby.SetName();
+
+            float start = server.Now;
+            while (server.Now - start < 6.5f)
+            {
+                unauthenticated.Pump();
+                lobby.Pump();
+                server.Tick(server.Now, 0.02f);
+                Thread.Sleep(20);
+            }
+
+            Check.True(unauthenticated.WasDisconnected,
+                "peer that never completes hello is disconnected");
+            Check.True(lobby.WasDisconnected,
+                "authenticated lobby peer that stops sending packets is disconnected");
+        }
+        finally
+        {
+            unauthenticated.Stop();
+            lobby.Stop();
+            server.Stop();
+        }
+    }
 
     private static void IdleTimeoutKicksSilentPlayer()
     {
@@ -1830,6 +1865,7 @@ internal sealed class LoopbackPeer : IDisposable
         int port = Program.FreePort();
         _listener.ConnectionRequestEvent += request => request.AcceptIfKey(Protocol.ConnectionKey);
         _listener.PeerConnectedEvent += peer => Peer = peer;
+        _listener.PeerDisconnectedEvent += (_, _) => WasDisconnected = true;
         _clientListener.NetworkReceiveEvent += (_, reader, _, _) =>
         {
             byte[] data = reader.GetRemainingBytes();
@@ -1938,6 +1974,7 @@ internal sealed class TestClient : IDisposable
     private readonly Queue<byte[]> _inbox = new();
     public NetPeer? Peer { get; private set; }
     public int PlayerId { get; private set; }
+    public bool WasDisconnected { get; private set; }
     private readonly string _token;
 
     public TestClient(int port, NetServer server, string name)
