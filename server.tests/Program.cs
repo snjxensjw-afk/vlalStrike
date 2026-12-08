@@ -87,6 +87,7 @@ internal static class Program
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
+        Tests.Add(("geometry: axis-aligned ray on BVH bounds face still hits triangles", AxisAlignedRayOnBoundsFace));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
@@ -2228,6 +2229,24 @@ internal sealed class Arena : IDisposable
         Check.True(!clamped, "small reverse turn across 0 degrees must remain valid");
         Check.Near(350f, yaw, 0.001f, "reverse wrapped yaw result");
     }
+    private static void AxisAlignedRayOnBoundsFace()
+    {
+        Tri wall = new()
+        {
+            A = new Vector3(-1f, -1f, 5f),
+            B = new Vector3(1f, -1f, 5f),
+            C = new Vector3(0f, 1f, 5f),
+            Normal = Vector3.UnitZ,
+            Min = new Vector3(-1f, -1f, 5f),
+            Max = new Vector3(1f, 1f, 5f)
+        };
+        Bvh bvh = new(new[] { wall });
+        Check.True(bvh.Raycast(new Vector3(0f, -1f, 0f), Vector3.UnitZ, 20f,
+            out float distance, out _),
+            "axis-aligned ray exactly on the triangle AABB face must not be lost to NaN");
+        Check.Near(5f, distance, 0.001f, "axis-aligned ray hits the wall at z=5");
+    }
+
     private static void PrimitiveOnlyMapBlocksShots()
     {
         Shape wall = new()
