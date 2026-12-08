@@ -60,9 +60,9 @@ internal static class LagCompTests
     /// Places two bodies on a flat floor, builds the past the client would have
     /// seen and fires along it. Returns the damage done.
     /// </summary>
-    private static int FireAtSeenBody(float rewind)
+    private static int FireAtSeenBody(float rewind, bool behindWall = false)
     {
-        using Arena a = new(GameMode.Tdm, MovementTests.Builder.Flat());
+        using Arena a = new(GameMode.Tdm, behindWall ? MovementTests.Builder.Wall() : MovementTests.Builder.Flat());
         Player shooter = a.P;
         Player target = a.AddDummy(2);
         Check.True(shooter.Team != target.Team, "the target is an enemy");
