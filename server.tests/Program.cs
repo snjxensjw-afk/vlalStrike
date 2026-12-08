@@ -114,6 +114,7 @@ internal static class Program
         Tests.Add(("anticheat: missing whitelisted maps do not enable arbitrary maps", MapWhitelistFailsClosed));
         Tests.Add(("protocol: oversized client packets are dropped before parsing and the session remains usable", OversizedClientPacketIsDropped));
         Tests.Add(("protocol: unauthenticated peers cannot invoke application handlers", UnauthenticatedPacketsAreIgnored));
+        Tests.Add(("rooms: failed room creation does not eject a player from their current room", FailedRoomCreationKeepsCurrentRoom));
         Tests.Add(("protocol: fixed-size packets reject truncation and trailing bytes", FixedSizePacketsRequireExactLength));
         Tests.Add(("protocol: a v6 client is denied at hello with an update message", ProtocolV6JoinDenied));
         Tests.Add(("protocol: v7 CInput queues, legacy CInput/CPos are dropped and change nothing", WireV7InputAndLegacyPackets));
@@ -1250,6 +1251,41 @@ internal static class Program
             client.CreateRoom();
             client.PumpFor(0.2f);
             Check.Eq(1, server.Rooms.PlayerCount, "valid packets still work after an oversized packet");
+        }
+        finally
+        {
+            client.Stop();
+            server.Stop();
+        }
+    }
+
+    private static void FailedRoomCreationKeepsCurrentRoom()
+    {
+        (NetServer server, int port) = StartBareServer("failed-room-create");
+        using TestClient client = new(port, server, "failed-room-create");
+        try
+        {
+            client.WaitConnected();
+            client.Hello();
+            client.SetName();
+            client.CreateRoom();
+            client.PumpFor(0.1f);
+            Check.Eq(1, server.Rooms.PlayerCount, "player is in the initial room");
+
+            NetDataWriter invalidCreate = new();
+            invalidCreate.Put(Protocol.CCreateRoom);
+            invalidCreate.Put("Replacement");
+            invalidCreate.Put("");
+            invalidCreate.Put((byte)GameMode.Tdm);
+            invalidCreate.Put("definitely-not-a-map");
+            invalidCreate.Put((byte)8);
+            client.Send(invalidCreate);
+            client.PumpFor(0.2f);
+
+            Check.Eq(1, server.Rooms.PlayerCount,
+                "failed replacement must not remove player from the existing room");
+            Check.Eq(1, server.Rooms.Count,
+                "failed replacement must not create an empty room");
         }
         finally
         {
