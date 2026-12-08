@@ -84,6 +84,7 @@ internal static class Program
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
+        Tests.Add(("anti-cheat: unified block policy recognizes permanent and legacy active bans", AntiCheatUnifiedBlockPolicy));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
@@ -2183,6 +2184,19 @@ internal sealed class Arena : IDisposable
         Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
     }
 
+
+    private static void AntiCheatUnifiedBlockPolicy()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        Check.True(AntiCheatSystem.IsBlocked(long.MaxValue, now),
+            "permanent ban sentinel must always block");
+        Check.True(AntiCheatSystem.IsBlocked(now + 60, now),
+            "a still-active legacy ban must remain enforced");
+        Check.True(!AntiCheatSystem.IsBlocked(0, now),
+            "an unbanned account must be allowed");
+        Check.True(!AntiCheatSystem.IsBlocked(now - 1, now),
+            "an expired legacy ban must not be treated as active");
+    }
 
     private static void OccludedShotEvidenceNeedsRepeatedTargetShots()
     {
