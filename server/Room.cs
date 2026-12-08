@@ -1355,6 +1355,11 @@ public sealed class Room
                 {
                     p.OccludedShotCount++;
                     p.LastOccludedShotAt = now;
+                    // Repeated shots whose server ray continues through a solid
+                    // surface toward a rewound enemy lower trust slowly. A single
+                    // prefire is not enough to cause a ban.
+                    RecordSuspicion(p, "occluded_shot_attempt", 1,
+                        $"server ray blocked by map at {worldDist:F2}m; enemy ray distance={behindWallDistance:F2}m", now);
                     occlusionAuditedThisShot = true;
                     if (Verbose && now - p.LastOccludedShotLog > 1f)
                     {
