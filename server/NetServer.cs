@@ -262,7 +262,11 @@ public sealed class NetServer
                     HandleWeaponQuery(session, now);
                     break;
                 case Protocol.CDiag:
-                    HandleDiag(session, reader);
+                    // Client diagnostics are untrusted input. Only accept them
+                    // from an authenticated session and when the operator has
+                    // explicitly enabled server-side diagnostic logging.
+                    if (session.Authed && _config.Diag)
+                        HandleDiag(session, reader);
                     break;
                 default:
                     if (_config.Verbose) Log($"unknown packet {type} from {peer.Address}");
