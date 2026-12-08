@@ -28,6 +28,10 @@ public class mPhotonSettings : MonoBehaviour
 
 	private void Awake()
 	{
+		if (DeviceIntegrityGuard.IsBlocked)
+		{
+			return;
+		}
 		instance = this;
 		PhotonNetwork.AddSendMonoMessageTargets(base.gameObject);
 		NetClient client = NetClient.Ensure();
