@@ -617,6 +617,14 @@ internal static class Program
         Check.Near(accumulated, p.Accuracy, 1e-4f, "same-weapon request preserves spread");
         Check.Eq(7, p.WeaponSkinId, "same-weapon request may update its cosmetic skin");
 
+        // Repeated cosmetic requests are throttled so they cannot flood
+        // reliable weapon broadcasts or rapidly flicker other clients.
+        a.Room.SelectWeapon(p, 2, 1, 8, a.Now);
+        Check.Eq(7, p.WeaponSkinId, "rapid skin change is rejected");
+        a.Step(Room.SwitchCooldown + 0.05f);
+        a.Room.SelectWeapon(p, 2, 1, 8, a.Now);
+        Check.Eq(8, p.WeaponSkinId, "skin change is accepted after its cooldown");
+
         // Switching to another rifle in the same slot is subject to cooldown.
         a.Room.SelectWeapon(p, 2, 12, 0, a.Now);
         Check.Eq(1, p.WeaponId, "early same-slot weapon switch is rejected");
