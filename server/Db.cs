@@ -264,6 +264,21 @@ VALUES ($id, $hash, '', $now, $now)";
         }
     }
 
+    // Canonical item keys used by the server-owned loadout gate.
+    // These records must be populated by a trusted migration/purchase path;
+    // never accept client-provided ownership lists.
+    public bool OwnsWeapon(string accountId, int weaponId)
+    {
+        return weaponId > 0 && Owns(accountId, $"weapon:{weaponId}");
+    }
+
+    public bool OwnsWeaponSkin(string accountId, int weaponId, int skinId)
+    {
+        // Skin 0 is the built-in default and does not require an inventory row.
+        return skinId == 0 || (weaponId > 0 && skinId > 0 &&
+            Owns(accountId, $"weapon-skin:{weaponId}:{skinId}"));
+    }
+
     public bool Owns(string accountId, string itemId)
     {
         lock (_lock)
