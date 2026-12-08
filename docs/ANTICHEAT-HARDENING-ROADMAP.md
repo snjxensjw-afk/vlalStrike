@@ -106,7 +106,8 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 - [ ] Ensure duplicate coalescing cannot hide an already-issued permanent ban.
 - [x] The coordinator raises an account-block event and NetServer disconnects
       every active session with that account ID; the event path is regression-tested.
-- [ ] Add a full multi-client network integration test for simultaneous sessions.
+- [x] Full multi-client integration test: two live sessions using the same
+      account are both disconnected when trust reaches zero.
 - [ ] Ensure every future login checks the same permanent block.
 - [ ] Verify no temporary ban is created by new code.
 - [ ] Keep internal dossier private and bounded against storage/log flooding.
@@ -114,8 +115,8 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 ### 8. Build, CI, and release evidence
 - [x] Add .NET 8 CI workflow to build the server and execute the custom
       regression runner on pushes to this branch and pull requests to main.
-- [x] Observe a successful CI run: build succeeded and 83/83 server tests passed
-      on commit `a305ded8ffabca9c2bae58bb74465e82a06d21d6`.
+- [x] Observe a successful CI run: build succeeded and 84/84 server tests passed
+      on commit `80c689a5e62a901edcd410374bfe5e817e105902`.
 - [ ] Add client-side Unity build validation where the environment permits.
 - [ ] Run server load/fuzz tests and record resource ceilings.
 - [ ] Run end-to-end matches on physical Android devices.
@@ -134,6 +135,23 @@ A section can be marked complete only after:
 No anti-cheat can guarantee that no cheat will ever pass. The goal is to make
 server-trusted outcomes authoritative, detect abuse with evidence, and keep
 legitimate players safe from erroneous permanent bans.
+
+
+## Latest verified code hardening
+
+- Fixed primitive-only map raycasts: an empty triangle BVH no longer traverses
+  its sentinel node with invalid child indices; primitive collision raycasts
+  still execute.
+- Removed loopback-IP bot classification. A client on `127.0.0.1` is no longer
+  automatically exempt from player anti-cheat. Built-in bots now receive a
+  random 256-bit process-registered token; only registered tokens set
+  `Session.IsBot`.
+- Fixed the bot diagnostic logger's recursive call so enabling bot diagnostics
+  writes one log line instead of recursing indefinitely.
+- Added a real two-client test proving a permanent account block disconnects
+  both active sessions sharing the same account.
+- Latest observed GitHub Actions run: successful .NET 8 build and
+  **84/84 tests passed** on `80c689a5e62a901edcd410374bfe5e817e105902`.
 
 ## Known release blockers (do not mark complete without these)
 
