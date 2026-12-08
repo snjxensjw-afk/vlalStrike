@@ -36,6 +36,7 @@ public sealed class NetServer
 
     private readonly Config _config;
     private readonly Db _db;
+    private readonly AntiCheatSystem _antiCheat;
     private readonly RoomManager _rooms;
     private readonly EventBasedNetListener _listener;
     private readonly NetManager _net;
@@ -58,6 +59,7 @@ public sealed class NetServer
     {
         _config = config;
         _db = db;
+        _antiCheat = new AntiCheatSystem(db);
         _rooms = new RoomManager(maps, config.MaxRooms, rules, db);
         _listener = new EventBasedNetListener();
         _net = new NetManager(_listener)
@@ -427,9 +429,7 @@ public sealed class NetServer
 
         string tokenHash = NameRules.Sha256Hex(token);
         Profile profile = _db.GetOrCreateByToken(tokenHash);
-        var antiCheat = _db.GetAntiCheatStatus(profile.AccountId);
-        long unixNow = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (antiCheat.BanUntil > unixNow)
+        if (_antiCheat.IsAccountBlocked(profile.AccountId))
         {
             Reject(session, "Постоянная блокировка античитом: шкала доверия достигла нуля. Код: AC-TRUST");
             session.Peer.Disconnect();
