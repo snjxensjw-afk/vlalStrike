@@ -99,6 +99,7 @@ internal static class Program
         Tests.Add(("input queue: overflow keeps 256 in order and drops the newest", InputQueueOverflow));
         Tests.Add(("input queue: dt is clamped to 1..4 ticks and summed for simulation", InputQueueDtClampAndSum));
         Tests.Add(("input queue: move/angles are clamped, non-finite frames rejected", InputQueueSanitizes));
+        Tests.Add(("anticheat: missing whitelisted maps do not enable arbitrary maps", MapWhitelistFailsClosed));
         Tests.Add(("protocol: a v6 client is denied at hello with an update message", ProtocolV6JoinDenied));
         Tests.Add(("protocol: v7 CInput queues, legacy CInput/CPos are dropped and change nothing", WireV7InputAndLegacyPackets));
         Tests.Add(("sim: queued frames move the player server-side, CPos position is ignored", SimQueuedFramesMovePlayer));
@@ -964,6 +965,22 @@ internal static class Program
         Check.Eq(1u, q.LastAccepted, "invalid frames do not advance the ack");
         Check.Eq(0, q.Pending, "invalid frames never enter the queue");
         Check.Eq(2L, q.DroppedInvalid, "invalid frames are counted");
+    }
+
+    private static void MapWhitelistFailsClosed()
+    {
+        string path = Path.Combine(TempRoot, "modes-fail-closed.json");
+        File.WriteAllText(path, """{"tdm":["OnlyApprovedTdm"],"zombie":["OnlyApprovedZombie"]}""");
+        MapRules rules = MapRules.Load(path).FilteredTo(new Dictionary<string, MapData>());
+
+        Check.Eq(0, rules.For(GameMode.Tdm).Count,
+            "TDM remains unavailable when its approved map is not loaded");
+        Check.Eq(0, rules.For(GameMode.Zombie).Count,
+            "Zombie remains unavailable when its approved map is not loaded");
+        Check.True(!rules.Allows(GameMode.Tdm, "AnyLoadedMap"),
+            "an arbitrary TDM map is not implicitly allowed");
+        Check.True(!rules.Allows(GameMode.Zombie, "AnyLoadedMap"),
+            "an arbitrary Zombie map is not implicitly allowed");
     }
 
     // ------------------------------------------------------- protocol v7 wire
