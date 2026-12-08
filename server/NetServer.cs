@@ -26,6 +26,10 @@ public sealed class NetServer
         public float LastPacketAt;
         public int Packets;
         public float WindowStart;
+        // Independent fixed-window counters for request types that can trigger
+        // database work, broadcasts, or other comparatively expensive actions.
+        public readonly int[] TypePackets = new int[256];
+        public readonly float[] TypeWindowStart = new float[256];
     }
 
     private readonly Config _config;
@@ -182,6 +186,7 @@ public sealed class NetServer
             if (session.Packets > 500) return;
 
             byte type = reader.GetByte();
+            if (!AllowPacketRate(session, type, now)) return;
             switch (type)
             {
                 case Protocol.CHello:
@@ -250,6 +255,41 @@ public sealed class NetServer
         {
             reader.Recycle();
         }
+    }
+
+    /// <summary>
+    /// Per-message limits prevent a client from repeatedly triggering costly
+    /// operations while retaining the existing global packet ceiling and the
+    /// dedicated input-frame queue. Excess requests are dropped, not banned.
+    /// </summary>
+    private static bool AllowPacketRate(Session session, byte type, float now)
+    {
+        int limit;
+        float window;
+        switch (type)
+        {
+            case Protocol.CRoomList:    limit = 4;  window = 2f; break;
+            case Protocol.CCreateRoom:  limit = 2;  window = 10f; break;
+            case Protocol.CJoinRoom:    limit = 5;  window = 5f; break;
+            case Protocol.CChat:        limit = 6;  window = 3f; break;
+            case Protocol.CSetName:     limit = 2;  window = 10f; break;
+            case Protocol.CProfile:     limit = 3;  window = 5f; break;
+            case Protocol.CDiag:        limit = 3;  window = 2f; break;
+            case Protocol.CWeaponQuery: limit = 8;  window = 2f; break;
+            case Protocol.CPing:        limit = 12; window = 2f; break;
+            case Protocol.CPos:         limit = 5;  window = 2f; break;
+            default: return true;
+        }
+
+        if (now - session.TypeWindowStart[type] >= window)
+        {
+            session.TypeWindowStart[type] = now;
+            session.TypePackets[type] = 0;
+        }
+
+        if (session.TypePackets[type] >= limit) return false;
+        session.TypePackets[type]++;
+        return true;
     }
 
     private void OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType)
