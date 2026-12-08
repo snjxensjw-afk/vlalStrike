@@ -121,34 +121,40 @@ public sealed class Bvh
             direction.Z != 0 ? 1f / direction.Z : float.PositiveInfinity);
 
         bool hit = false;
-        Span<int> stack = stackalloc int[128];
-        int sp = 0;
-        stack[sp++] = 0;
-
-        while (sp > 0)
+        // An empty triangle set still has a sentinel node for other BVH
+        // operations, but that node has no children. Skip tree traversal and
+        // continue to the primitive-shape pass below.
+        if (_tris.Length > 0)
         {
-            int ni = stack[--sp];
-            ref Node node = ref _nodes[ni];
-            if (!HitBox(node.Min, node.Max, origin, inv, distance)) continue;
+            Span<int> stack = stackalloc int[128];
+            int sp = 0;
+            stack[sp++] = 0;
 
-            if (node.Count > 0)
+            while (sp > 0)
             {
-                for (int i = node.Start; i < node.Start + node.Count; i++)
+                int ni = stack[--sp];
+                ref Node node = ref _nodes[ni];
+                if (!HitBox(node.Min, node.Max, origin, inv, distance)) continue;
+
+                if (node.Count > 0)
                 {
-                    ref Tri t = ref _tris[_order[i]];
-                    if (CullBackfaces && !TwoSided(_order[i]) && Vector3.Dot(t.Normal, direction) >= 0f) continue;
-                    if (!HitTriangle(origin, direction, t, out float td, out Vector3 n)) continue;
-                    if (td >= distance) continue;
-                    distance = td;
-                    normal = n;
-                    hit = true;
+                    for (int i = node.Start; i < node.Start + node.Count; i++)
+                    {
+                        ref Tri t = ref _tris[_order[i]];
+                        if (CullBackfaces && !TwoSided(_order[i]) && Vector3.Dot(t.Normal, direction) >= 0f) continue;
+                        if (!HitTriangle(origin, direction, t, out float td, out Vector3 n)) continue;
+                        if (td >= distance) continue;
+                        distance = td;
+                        normal = n;
+                        hit = true;
+                    }
                 }
-            }
-            else
-            {
-                if (sp + 2 >= stack.Length) continue;
-                stack[sp++] = node.Left;
-                stack[sp++] = node.Right;
+                else
+                {
+                    if (sp + 2 >= stack.Length) continue;
+                    stack[sp++] = node.Left;
+                    stack[sp++] = node.Right;
+                }
             }
         }
 
