@@ -64,6 +64,10 @@ public class mPhotonSettings : MonoBehaviour
 
 	private void Start()
 	{
+		if (DeviceIntegrityGuard.IsBlocked)
+		{
+			return;
+		}
 		instance = this;
 		PhotonNetwork.automaticallySyncScene = true;
 		PhotonNetwork.offlineMode = false;
