@@ -15,7 +15,7 @@ or live-match checks have evidence.
 - [x] Repeated events are coalesced without skipping an already-active ban check.
 - [x] Compile and execute the server regression suite in GitHub Actions:
       .NET 8 build succeeded and all 86 tests passed on commit
-      `5cd973d9df4799e1d68b2815d450e909e14386da`.
+      `96887595f973c95dcd426481008686582f7395ca`.
 - [ ] Validate the complete system in a real match with normal and adversarial
       clients; no false-positive-free claim before this is done.
 
@@ -120,7 +120,7 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 - [x] Add .NET 8 CI workflow to build the server and execute the custom
       regression runner on pushes to this branch and pull requests to main.
 - [x] Observe a successful CI run: build succeeded and 86/86 server tests passed
-      on commit `5cd973d9df4799e1d68b2815d450e909e14386da`.
+      on commit `96887595f973c95dcd426481008686582f7395ca`.
 - [ ] Add client-side Unity build validation where the environment permits.
 - [ ] Run server load/fuzz tests and record resource ceilings.
 - [ ] Run end-to-end matches on physical Android devices.
@@ -155,7 +155,7 @@ legitimate players safe from erroneous permanent bans.
 - Added a real two-client test proving a permanent account block disconnects
   both active sessions sharing the same account.
 - Latest observed GitHub Actions run: successful .NET 8 build and
-  **86/86 tests passed** on `5cd973d9df4799e1d68b2815d450e909e14386da`.
+  **86/86 tests passed** on `96887595f973c95dcd426481008686582f7395ca`.
 - Firebase verifier tests now exercise a real generated RSA keypair and signed
   JWTs; they validate signature, audience, expiry, and UID extraction. This
   still does not activate the verifier in the live handshake.
