@@ -106,6 +106,7 @@ internal static class Program
         Tests.Add(("input queue: dt is clamped to 1..4 ticks and summed for simulation", InputQueueDtClampAndSum));
         Tests.Add(("input queue: move/angles are clamped, non-finite frames rejected", InputQueueSanitizes));
         Tests.Add(("anticheat: missing whitelisted maps do not enable arbitrary maps", MapWhitelistFailsClosed));
+        Tests.Add(("protocol: oversized client packets are dropped before parsing and the session remains usable", OversizedClientPacketIsDropped));
         Tests.Add(("protocol: a v6 client is denied at hello with an update message", ProtocolV6JoinDenied));
         Tests.Add(("protocol: v7 CInput queues, legacy CInput/CPos are dropped and change nothing", WireV7InputAndLegacyPackets));
         Tests.Add(("sim: queued frames move the player server-side, CPos position is ignored", SimQueuedFramesMovePlayer));
@@ -1170,6 +1171,41 @@ internal static class Program
         NetServer server = new(config, maps, new Db(Path.Combine(dir, tag + ".db")), MapRules.Default);
         Check.True(server.Start(), "test server listens on 127.0.0.1:" + port);
         return (server, port);
+    }
+
+    private static void OversizedClientPacketIsDropped()
+    {
+        (NetServer server, int port) = StartBareServer("oversized-packet");
+        using TestClient client = new(port, server, "oversized-packet");
+        try
+        {
+            client.WaitConnected();
+
+            // A legal message type followed by an excessive body must be
+            // rejected before any handler attempts to decode client fields.
+            NetDataWriter oversized = new();
+            oversized.Put(Protocol.CRoomList);
+            for (int i = 1; i < Protocol.MaxClientPacketBytes + 1; i++)
+                oversized.Put((byte)0x41);
+            client.Send(oversized);
+            client.PumpFor(0.2f);
+
+            Check.Eq(1L, server.OversizedPacketsDropped, "oversized packet is counted and dropped");
+            Check.Eq(0, server.Rooms.PlayerCount, "oversized packet cannot trigger room actions");
+            Check.True(!client.WasDisconnected, "one oversized packet does not automatically ban or disconnect");
+
+            // A normal handshake and room creation must still work afterwards.
+            client.Hello();
+            client.SetName();
+            client.CreateRoom();
+            client.PumpFor(0.2f);
+            Check.Eq(1, server.Rooms.PlayerCount, "valid packets still work after an oversized packet");
+        }
+        finally
+        {
+            client.Stop();
+            server.Stop();
+        }
     }
 
     private static void ProtocolV6JoinDenied()
