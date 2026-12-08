@@ -85,6 +85,7 @@ internal static class Program
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: unified block policy recognizes permanent and legacy active bans", AntiCheatUnifiedBlockPolicy));
+        Tests.Add(("anti-cheat: permanent account block notifies host for every active session", AntiCheatBlocksAllAccountSessionsSignal));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
@@ -2042,6 +2043,30 @@ internal static class Program
         Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
     }
 
+
+    private static void AntiCheatBlocksAllAccountSessionsSignal()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        Profile profile = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("multi-session-ban-" + suffix));
+        TestDb.RecordAntiCheatSignal(profile.AccountId, "seed_a", 25, "test");
+        TestDb.RecordAntiCheatSignal(profile.AccountId, "seed_b", 25, "test");
+        TestDb.RecordAntiCheatSignal(profile.AccountId, "seed_c", 25, "test");
+
+        AntiCheatSystem antiCheat = new(TestDb);
+        int notifications = 0;
+        string notifiedAccount = "";
+        antiCheat.AccountBlocked += id => { notifications++; notifiedAccount = id; };
+        Player player = new() { Id = 91, AccountId = profile.AccountId, Name = "multi-session-test" };
+
+        antiCheat.Report(player, "final_signal", 25, "fourth independent test signal");
+        Check.Eq(1, notifications, "permanent block must notify the network host");
+        Check.Eq(profile.AccountId, notifiedAccount, "notification must identify the blocked account");
+
+        // A coalesced duplicate must still notify enforcement if the account is
+        // already blocked, so another active session cannot survive the ban.
+        antiCheat.Report(player, "final_signal", 25, "duplicate while already blocked");
+        Check.Eq(2, notifications, "duplicate report must still trigger active-session enforcement");
+    }
 
     private static void AntiCheatUnifiedBlockPolicy()
     {
