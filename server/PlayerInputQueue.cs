@@ -46,13 +46,13 @@ public readonly struct InputFrame
 /// Per-player CInput ring buffer. Invariants:
 ///  * only seq strictly greater than <see cref="LastAccepted"/> is queued, so a
 ///    duplicated or reordered packet can never rewind the controls;
+///  * non-finite axes/angles and undefined button flags are rejected;
 ///  * at most <see cref="MaxPerTick"/> frames are accepted per server tick;
-///    everything above that is dropped and counted (a burst cannot make the
-///    player run faster than 4 ticks of client time per frame);
-///  * the buffer keeps the newest frames when full and never overwrites an
-///    old one, so simulation stays in order;
-///  * dt is clamped to 1..4 ticks (1/60 s) and its sum is kept, so the room
-///    can simulate exactly the client time that was accepted.
+///    movement simulation advances on server elapsed time, never client dt;
+///  * the buffer keeps frames in order and never overwrites an older frame
+///    when full;
+///  * client dt is clamped and retained as telemetry, but is not an authority
+///    for movement speed or elapsed simulation time.
 /// Not thread-safe: LiteNetLib is polled and Room ticks on the same thread.
 /// </summary>
 public sealed class PlayerInputQueue
