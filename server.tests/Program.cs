@@ -108,6 +108,7 @@ internal static class Program
         Tests.Add(("anticheat: missing whitelisted maps do not enable arbitrary maps", MapWhitelistFailsClosed));
         Tests.Add(("protocol: oversized client packets are dropped before parsing and the session remains usable", OversizedClientPacketIsDropped));
         Tests.Add(("protocol: unauthenticated peers cannot invoke application handlers", UnauthenticatedPacketsAreIgnored));
+        Tests.Add(("protocol: fixed-size packets reject truncation and trailing bytes", FixedSizePacketsRequireExactLength));
         Tests.Add(("protocol: a v6 client is denied at hello with an update message", ProtocolV6JoinDenied));
         Tests.Add(("protocol: v7 CInput queues, legacy CInput/CPos are dropped and change nothing", WireV7InputAndLegacyPackets));
         Tests.Add(("sim: queued frames move the player server-side, CPos position is ignored", SimQueuedFramesMovePlayer));
@@ -1220,6 +1221,45 @@ internal static class Program
         }
     }
 
+    private static void FixedSizePacketsRequireExactLength()
+    {
+        (NetServer server, int port) = StartBareServer("fixed-packet-size");
+        using TestClient client = new(port, server, "fixed-packet-size");
+        try
+        {
+            client.WaitConnected();
+            client.Hello();
+            client.PumpFor(0.1f);
+            client.DiscardMessages();
+
+            NetDataWriter shortPing = new();
+            shortPing.Put(Protocol.CPing);
+            shortPing.Put((short)7); // CPing requires exactly one float (4 bytes).
+            client.Send(shortPing);
+
+            NetDataWriter paddedRoomList = new();
+            paddedRoomList.Put(Protocol.CRoomList);
+            paddedRoomList.Put((byte)0x41); // CRoomList has no payload.
+            client.Send(paddedRoomList);
+
+            client.PumpFor(0.2f);
+            Check.Eq(2L, server.MalformedFixedPacketsDropped,
+                "truncated CPing and padded CRoomList are both rejected");
+            Check.Eq(0, client.PendingMessages,
+                "malformed fixed-size packets produce no server response");
+
+            client.Ping();
+            client.PumpFor(0.2f);
+            Check.True(client.PendingMessages > 0,
+                "valid fixed-size Ping still receives SPong");
+        }
+        finally
+        {
+            client.Stop();
+            server.Stop();
+        }
+    }
+
     private static void UnauthenticatedPacketsAreIgnored()
     {
         (NetServer server, int port) = StartBareServer("unauth-packets");
@@ -2112,6 +2152,7 @@ internal sealed class TestClient : IDisposable
     }
 
     public int PendingMessages => _inbox.Count;
+    public void DiscardMessages() => _inbox.Clear();
 
     public void Send(NetDataWriter w) => Peer!.Send(w, DeliveryMethod.ReliableOrdered);
 
