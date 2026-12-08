@@ -23,8 +23,10 @@ public sealed class Config
     // Disabled by default to avoid locking out existing players.
     public bool RequireOwnedLoadout;
 
-    // Set to the Firebase project ID to enable Firebase ID Token authentication.
-    // When unset, legacy bearer-token authentication remains active.
+    // Reserved for the Firebase ID-token handshake migration.
+    // Setting this value does NOT enable Firebase auth yet: CHello still uses
+    // the legacy bearer token until client token acquisition and server
+    // handshake verification are both deployed.
     public string FirebaseProjectId = Environment.GetEnvironmentVariable("FIREBASE_PROJECT_ID") ?? "";
 
     // Built-in bots. The server owns them, so a restart brings the rooms back
