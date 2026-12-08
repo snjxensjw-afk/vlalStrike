@@ -2,6 +2,8 @@
 
 ## Current implementation
 
+- A single `AntiCheatSystem` instance is created by `NetServer` and shared with `RoomManager` and every live `Room`. Gameplay detectors report through its one `Report` entry point; login authentication uses the same account-block policy. It re-checks enforcement even when a duplicate signal is coalesced, so an already-banned active session cannot remain connected merely because the latest event was deduplicated.
+
 - Each account receives a persistent anti-cheat profile in SQLite, starting at 100 trust points.
 - Each accepted signal is stored in `anticheat_events` with account ID, category, point weight, timestamp, and a short server-generated evidence note.
 - The current score is clamped to 0..100.
