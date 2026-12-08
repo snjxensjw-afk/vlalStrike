@@ -86,6 +86,7 @@ internal static class Program
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
         Tests.Add(("weapon: zero ammo on every gun falls back to the knife", AllSlotsDryFallsBackToKnife));
         Tests.Add(("weapon: zombie keeps the knife and cannot reload or switch to the rifle", ZombieUsesKnifeOnly));
+        Tests.Add(("anti-cheat: firing during the Zombie countdown does not spend ammo", NoFireDuringZombieCountdown));
         Tests.Add(("weapon: respawn after going dry returns to slot 2 with full magazines", RespawnReturnsToPrimary));
         Tests.Add(("weapon table: 38 client weapons decoded, AK-47 matches the asset", WeaponTableDecoded));
         Tests.Add(("spread: 10 AK shots spend 10 rounds and cap the crosshair, 1 s decays it to 5", AccuracyGrowthAndDecay));
@@ -577,6 +578,23 @@ internal static class Program
         Check.Near(Room.AccuracyFloor, p.Accuracy, 1e-3f,
             "one second without firing decays the crosshair to the 5 floor");
         Check.Eq(startMag - 10, p.Mag[2], "the released trigger fired nothing during the decay");
+    }
+
+    private static void NoFireDuringZombieCountdown()
+    {
+        using Arena a = new(GameMode.Zombie);
+        Player p = a.P;
+        Player dummy = a.AddDummy(2);
+        Check.Eq(RoundState.StartRound, a.Room.State, "Zombie match begins in the infestation countdown");
+        Check.True(p.Alive && dummy.Alive, "both players are alive during countdown");
+
+        int magazine = p.Mag[2];
+        p.Buttons |= Protocol.BtnFire;
+        a.Step(0.05f, 0.05f);
+        p.Buttons = 0;
+
+        Check.Eq(magazine, p.Mag[2], "countdown input cannot spend ammunition");
+        Check.Eq(100, dummy.Health, "countdown input cannot damage another player");
     }
 
     private static void WeaponReselectCannotResetSpread()
