@@ -112,8 +112,11 @@ public sealed class NetServer
         _idle.Clear();
         foreach (Session session in _sessions.Values)
         {
-            if (session.Room == null || session.Player == null) continue;
-            if (now - session.LastPacketAt < _config.IdleTimeout) continue;
+            // Unauthenticated peers must complete hello promptly or they can
+            // occupy connection slots without ever joining a room.
+            float timeout = session.Authed ? _config.IdleTimeout : Math.Min(10f, _config.IdleTimeout);
+            float idleFor = session.Authed ? now - session.LastPacketAt : now - session.ConnectedAt;
+            if (idleFor < timeout) continue;
             _idle.Add(session);
         }
 
@@ -121,10 +124,17 @@ public sealed class NetServer
         {
             Player? player = session.Player;
             Room? room = session.Room;
-            if (room == null || player == null) continue;
-            LeaveRoom(session, false);
-            Log($"idle {player.Name}#{player.Id} removed from room {room.Id} after " +
-                $"{_config.IdleTimeout:F0}s without packets");
+            if (room != null && player != null)
+            {
+                LeaveRoom(session, false);
+                Log($"idle {player.Name}#{player.Id} removed from room {room.Id} after " +
+                    $"{_config.IdleTimeout:F0}s without packets");
+            }
+            else
+            {
+                string state = session.Authed ? "authenticated lobby" : "incomplete handshake";
+                Log($"idle {state} peer {session.Peer.Address}:{session.Peer.Port} disconnected");
+            }
             session.Peer.Disconnect();
         }
     }
