@@ -528,11 +528,16 @@ public sealed class NetPlayers : MonoBehaviour
 		float timer = reader.GetFloat();
 		int count = reader.GetByte();
 		ushort myId = client.PlayerId;
+		HashSet<ushort> visiblePlayers = new HashSet<ushort>();
 		ApplyScore(state, blue, red, timer);
 
 		for (int i = 0; i < count; i++)
 		{
 			ushort id = reader.GetUShort();
+			if (id != myId)
+			{
+				visiblePlayers.Add(id);
+			}
 			byte flags = reader.GetByte();
 			byte team = reader.GetByte();
 			float x = reader.GetFloat();
@@ -564,6 +569,17 @@ public sealed class NetPlayers : MonoBehaviour
 			catch (Exception e)
 			{
 				Debug.LogWarning("[Net] player " + id + " update: " + e.Message);
+			}
+		}
+
+		// The server omits enemies hidden by map geometry. Hide their last
+		// rendered position too, otherwise a stale model would remain visible.
+		foreach (Remote remote in _remotes.Values)
+		{
+			if (!visiblePlayers.Contains(remote.Id))
+			{
+				if (remote.Root != null) remote.Root.SetActive(false);
+				remote.ClearSamples();
 			}
 		}
 	}
@@ -633,6 +649,10 @@ public sealed class NetPlayers : MonoBehaviour
 		{
 			return;
 		}
+
+		// A previously occluded player may become visible again without an
+		// alive-state transition. Reactivate the cached remote model.
+		if (r.Root != null && !r.Root.activeSelf) r.Root.SetActive(true);
 
 		if (r.Team != team)
 		{
