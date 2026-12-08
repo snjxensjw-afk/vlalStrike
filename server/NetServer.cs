@@ -431,8 +431,10 @@ public sealed class NetServer
         long unixNow = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (antiCheat.BanUntil > unixNow)
         {
-            long remainingHours = Math.Max(1, (antiCheat.BanUntil - unixNow + 3599) / 3600);
-            Reject(session, $"Временная блокировка античитом. Осталось примерно {remainingHours} ч. Код: AC-TRUST");
+            string banMessage = antiCheat.BanUntil == long.MaxValue
+                ? "Постоянная блокировка античитом. Код: AC-TRUST"
+                : $"Временная блокировка античитом. Осталось примерно {Math.Max(1, (antiCheat.BanUntil - unixNow + 3599) / 3600)} ч. Код: AC-TRUST";
+            Reject(session, banMessage);
             session.Peer.Disconnect();
             return;
         }
