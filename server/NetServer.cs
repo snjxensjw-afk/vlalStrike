@@ -335,6 +335,7 @@ public sealed class NetServer
         float window;
         switch (type)
         {
+            case Protocol.CHello:       limit = 3;  window = 10f; break;
             case Protocol.CRoomList:    limit = 4;  window = 2f; break;
             case Protocol.CLeaveRoom:   limit = 3;  window = 5f; break;
             case Protocol.CSelectWeapon:limit = 8;  window = 2f; break;
