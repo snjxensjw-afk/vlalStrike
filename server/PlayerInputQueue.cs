@@ -113,13 +113,21 @@ public sealed class PlayerInputQueue
         }
 
         byte dt = Math.Clamp(dtTicks, MinDtTicks, MaxDtTicks);
+        // Normalize angles to stable protocol ranges and discard unknown
+        // button bits. Unknown flags must never become future gameplay actions
+        // merely because an older server accepted them.
+        float normalizedYaw = yaw % 360f;
+        if (normalizedYaw < 0f) normalizedYaw += 360f;
+        byte allowedButtons = Protocol.BtnJump | Protocol.BtnCrouch |
+                              Protocol.BtnFire | Protocol.BtnReload;
+
         _frames[(_head + _count) % Capacity] = new InputFrame(
             seq, dt,
             Math.Clamp(moveX, -1f, 1f),
             Math.Clamp(moveZ, -1f, 1f),
-            yaw % 360f,
+            normalizedYaw,
             Math.Clamp(pitch, -89f, 89f),
-            buttons);
+            (byte)(buttons & allowedButtons));
         _count++;
         _pendingDtTicks += dt;
         LastAccepted = seq;
