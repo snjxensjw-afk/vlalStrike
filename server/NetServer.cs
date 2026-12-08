@@ -22,6 +22,8 @@ public sealed class NetServer
         public int LegacyPosCount;
         public int LegacyInputCount;
         public float LastInputDropLog;
+        public float LastPacketErrorLog;
+        public int PacketErrors;
         public float ConnectedAt;
         public float LastPacketAt;
         public int Packets;
@@ -49,6 +51,7 @@ public sealed class NetServer
     public long LegacyInputDrops { get; private set; }
     public long LegacyPosPackets { get; private set; }
     public long OversizedPacketsDropped { get; private set; }
+    public long PacketHandlerErrors { get; private set; }
 
     public NetServer(Config config, Dictionary<string, MapData> maps, Db db, MapRules rules)
     {
@@ -268,7 +271,20 @@ public sealed class NetServer
         }
         catch (Exception ex)
         {
-            Log($"packet error from {peer.Address}: {ex.Message}");
+            PacketHandlerErrors++;
+            if (_sessions.TryGetValue(peer, out Session? failedSession))
+            {
+                failedSession.PacketErrors++;
+                float errorNow = Now;
+                // A malformed client must not turn parser exceptions into an
+                // unbounded console/log write. Count every error, log at most
+                // once per second per peer (plus the first occurrence).
+                if (failedSession.PacketErrors == 1 || errorNow - failedSession.LastPacketErrorLog >= 1f)
+                {
+                    failedSession.LastPacketErrorLog = errorNow;
+                    Log($"packet handler error from {peer.Address} count={failedSession.PacketErrors}: {ex.Message}");
+                }
+            }
         }
         finally
         {
