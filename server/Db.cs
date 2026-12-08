@@ -497,7 +497,7 @@ VALUES ($id, $hash, '', $now, $now)";
             }
             if (score <= 15 && eventCount >= 6 && categoryCount >= 2 && banUntil <= now)
             {
-                banUntil = now + 24 * 60 * 60;
+                banUntil = long.MaxValue; // Permanent account ban after the high-confidence threshold.
                 using SqliteCommand ban = c.CreateCommand();
                 ban.Transaction = tx;
                 ban.CommandText = "UPDATE anticheat_profiles SET ban_until=$until, updated=$now WHERE account_id=$id";
