@@ -121,6 +121,22 @@ CREATE TABLE IF NOT EXISTS inventory (
     PRIMARY KEY (account_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS inventory_account ON inventory(account_id);
+CREATE TABLE IF NOT EXISTS anticheat_profiles (
+    account_id TEXT PRIMARY KEY,
+    trust_score INTEGER NOT NULL DEFAULT 100,
+    ban_until INTEGER NOT NULL DEFAULT 0,
+    updated INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS anticheat_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    occurred INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS anticheat_events_account_time ON anticheat_events(account_id, occurred);
+CREATE INDEX IF NOT EXISTS anticheat_events_account_category_time ON anticheat_events(account_id, category, occurred);
 ";
                 cmd.ExecuteNonQuery();
             }
@@ -375,6 +391,130 @@ VALUES ($id, $hash, '', $now, $now)";
             cmd.Parameters.AddWithValue("$kind", kind);
             cmd.Parameters.AddWithValue("$now", now);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Persists one server-observed anti-cheat signal. Repeated signals of the
+    /// same category are coalesced for 60 seconds to avoid tick-rate scoring.
+    /// A temporary ban requires both a low trust score and multiple independent
+    /// signal categories in the last seven days.
+    /// </summary>
+    public (int TrustScore, long BanUntil, bool Recorded) RecordAntiCheatSignal(
+        string accountId, string category, int points, string details)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(category))
+            return (100, 0, false);
+        category = new string(category.Where(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-').Take(48).ToArray());
+        if (category.Length == 0) return (100, 0, false);
+        points = Math.Clamp(points, 0, 25);
+        details = (details ?? string.Empty).Replace('\0', ' ').Trim();
+        if (details.Length > 400) details = details[..400];
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        lock (_lock)
+        {
+            using SqliteConnection c = Open();
+            using SqliteTransaction tx = c.BeginTransaction();
+            using (SqliteCommand ensure = c.CreateCommand())
+            {
+                ensure.Transaction = tx;
+                ensure.CommandText = "INSERT OR IGNORE INTO anticheat_profiles(account_id, trust_score, ban_until, updated) VALUES($id, 100, 0, $now)";
+                ensure.Parameters.AddWithValue("$id", accountId);
+                ensure.Parameters.AddWithValue("$now", now);
+                ensure.ExecuteNonQuery();
+            }
+            using (SqliteCommand recent = c.CreateCommand())
+            {
+                recent.Transaction = tx;
+                recent.CommandText = "SELECT 1 FROM anticheat_events WHERE account_id=$id AND category=$category AND occurred >= $cutoff LIMIT 1";
+                recent.Parameters.AddWithValue("$id", accountId);
+                recent.Parameters.AddWithValue("$category", category);
+                recent.Parameters.AddWithValue("$cutoff", now - 60);
+                if (recent.ExecuteScalar() != null)
+                {
+                    using SqliteCommand current = c.CreateCommand();
+                    current.Transaction = tx;
+                    current.CommandText = "SELECT trust_score, ban_until FROM anticheat_profiles WHERE account_id=$id";
+                    current.Parameters.AddWithValue("$id", accountId);
+                    using SqliteDataReader reader = current.ExecuteReader();
+                    reader.Read();
+                    var status = (reader.GetInt32(0), reader.GetInt64(1), false);
+                    tx.Commit();
+                    return status;
+                }
+            }
+            using (SqliteCommand add = c.CreateCommand())
+            {
+                add.Transaction = tx;
+                add.CommandText = "INSERT INTO anticheat_events(account_id, category, points, details, occurred) VALUES($id, $category, $points, $details, $now)";
+                add.Parameters.AddWithValue("$id", accountId);
+                add.Parameters.AddWithValue("$category", category);
+                add.Parameters.AddWithValue("$points", points);
+                add.Parameters.AddWithValue("$details", details);
+                add.Parameters.AddWithValue("$now", now);
+                add.ExecuteNonQuery();
+            }
+            using (SqliteCommand update = c.CreateCommand())
+            {
+                update.Transaction = tx;
+                update.CommandText = "UPDATE anticheat_profiles SET trust_score=MAX(0, trust_score-$points), updated=$now WHERE account_id=$id";
+                update.Parameters.AddWithValue("$points", points);
+                update.Parameters.AddWithValue("$now", now);
+                update.Parameters.AddWithValue("$id", accountId);
+                update.ExecuteNonQuery();
+            }
+            int score;
+            long banUntil;
+            using (SqliteCommand read = c.CreateCommand())
+            {
+                read.Transaction = tx;
+                read.CommandText = "SELECT trust_score, ban_until FROM anticheat_profiles WHERE account_id=$id";
+                read.Parameters.AddWithValue("$id", accountId);
+                using SqliteDataReader reader = read.ExecuteReader();
+                reader.Read();
+                score = reader.GetInt32(0);
+                banUntil = reader.GetInt64(1);
+            }
+            int eventCount;
+            int categoryCount;
+            using (SqliteCommand count = c.CreateCommand())
+            {
+                count.Transaction = tx;
+                count.CommandText = "SELECT COUNT(*), COUNT(DISTINCT category) FROM anticheat_events WHERE account_id=$id AND occurred >= $cutoff";
+                count.Parameters.AddWithValue("$id", accountId);
+                count.Parameters.AddWithValue("$cutoff", now - 7 * 86400);
+                using SqliteDataReader reader = count.ExecuteReader();
+                reader.Read();
+                eventCount = reader.GetInt32(0);
+                categoryCount = reader.GetInt32(1);
+            }
+            if (score <= 15 && eventCount >= 6 && categoryCount >= 2 && banUntil <= now)
+            {
+                banUntil = now + 24 * 60 * 60;
+                using SqliteCommand ban = c.CreateCommand();
+                ban.Transaction = tx;
+                ban.CommandText = "UPDATE anticheat_profiles SET ban_until=$until, updated=$now WHERE account_id=$id";
+                ban.Parameters.AddWithValue("$until", banUntil);
+                ban.Parameters.AddWithValue("$now", now);
+                ban.Parameters.AddWithValue("$id", accountId);
+                ban.ExecuteNonQuery();
+            }
+            tx.Commit();
+            return (score, banUntil, true);
+        }
+    }
+
+    public (int TrustScore, long BanUntil) GetAntiCheatStatus(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return (100, 0);
+        lock (_lock)
+        {
+            using SqliteConnection c = Open();
+            using SqliteCommand cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT trust_score, ban_until FROM anticheat_profiles WHERE account_id=$id";
+            cmd.Parameters.AddWithValue("$id", accountId);
+            using SqliteDataReader reader = cmd.ExecuteReader();
+            return reader.Read() ? (reader.GetInt32(0), reader.GetInt64(1)) : (100, 0);
         }
     }
 
