@@ -93,6 +93,7 @@ internal static class Program
         Tests.Add(("anti-cheat: repeated weapon selection cannot reset spread or bypass switch cooldown", WeaponReselectCannotResetSpread));
         Tests.Add(("shotgun: one trigger pull fires every pellet and each pellet does zone damage", ShotgunPelletsDamage));
         Tests.Add(("damage: the server damage boundary rejects friendly fire", FriendlyFireRejected));
+        Tests.Add(("hitreg: the closest enemy is selected independent of candidate order", ClosestRayTargetWins));
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
@@ -633,6 +634,26 @@ internal static class Program
     /// shell. The target is put right in front of the muzzle so every pellet
     /// hits the body.
     /// </summary>
+    private static void ClosestRayTargetWins()
+    {
+        Vector3 origin = new(0f, 1f, 0f);
+        Vector3 direction = Vector3.UnitZ;
+        (int Id, Vector3 Feet, float Radius, float Height) near =
+            (2, new Vector3(0f, 0f, 3f), Collision.Radius, Collision.Height);
+        (int Id, Vector3 Feet, float Radius, float Height) far =
+            (3, new Vector3(0f, 0f, 6f), Collision.Radius, Collision.Height);
+
+        bool hitForward = Collision.RayPlayers(origin, direction, 20f,
+            new[] { far, near }, out int forwardId, out float forwardDistance, out _);
+        bool hitReverse = Collision.RayPlayers(origin, direction, 20f,
+            new[] { near, far }, out int reverseId, out float reverseDistance, out _);
+
+        Check.True(hitForward && hitReverse, "both candidate orders resolve a player hit");
+        Check.Eq(near.Id, forwardId, "farther candidate listed first cannot steal the hit");
+        Check.Eq(near.Id, reverseId, "nearest target remains selected when enumeration order changes");
+        Check.Near(forwardDistance, reverseDistance, 1e-5f, "nearest hit distance is stable across candidate order");
+    }
+
     private static void FriendlyFireRejected()
     {
         using Arena a = new(GameMode.Tdm, MovementTests.Builder.Flat());
