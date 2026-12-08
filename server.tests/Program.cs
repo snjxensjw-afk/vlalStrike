@@ -107,6 +107,7 @@ internal static class Program
         Tests.Add(("input queue: move/angles are clamped, non-finite frames rejected", InputQueueSanitizes));
         Tests.Add(("anticheat: missing whitelisted maps do not enable arbitrary maps", MapWhitelistFailsClosed));
         Tests.Add(("protocol: oversized client packets are dropped before parsing and the session remains usable", OversizedClientPacketIsDropped));
+        Tests.Add(("protocol: unauthenticated peers cannot invoke application handlers", UnauthenticatedPacketsAreIgnored));
         Tests.Add(("protocol: a v6 client is denied at hello with an update message", ProtocolV6JoinDenied));
         Tests.Add(("protocol: v7 CInput queues, legacy CInput/CPos are dropped and change nothing", WireV7InputAndLegacyPackets));
         Tests.Add(("sim: queued frames move the player server-side, CPos position is ignored", SimQueuedFramesMovePlayer));
@@ -1219,6 +1220,48 @@ internal static class Program
         }
     }
 
+    private static void UnauthenticatedPacketsAreIgnored()
+    {
+        (NetServer server, int port) = StartBareServer("unauth-packets");
+        using TestClient client = new(port, server, "unauth-packets");
+        try
+        {
+            client.WaitConnected();
+
+            NetDataWriter roomList = new();
+            roomList.Put(Protocol.CRoomList);
+            client.Send(roomList);
+
+            NetDataWriter ping = new();
+            ping.Put(Protocol.CPing);
+            ping.Put(0f);
+            client.Send(ping);
+
+            NetDataWriter diag = new();
+            diag.Put(Protocol.CDiag);
+            diag.Put("unauthenticated diagnostic probe");
+            client.Send(diag);
+
+            client.PumpFor(0.2f);
+            Check.Eq(0, client.PendingMessages,
+                "unauthenticated room-list and ping requests receive no response");
+            Check.Eq(0, server.Rooms.PlayerCount,
+                "unauthenticated packets cannot create or join players");
+
+            // Authentication restores normal protocol behavior.
+            client.Hello();
+            client.Ping();
+            client.PumpFor(0.2f);
+            Check.True(client.PendingMessages > 0,
+                "authenticated client receives the normal ping response");
+        }
+        finally
+        {
+            client.Stop();
+            server.Stop();
+        }
+    }
+
     private static void ProtocolV6JoinDenied()
     {
         (NetServer server, int port) = StartBareServer("proto6");
@@ -2067,6 +2110,8 @@ internal sealed class TestClient : IDisposable
             Thread.Sleep(10);
         }
     }
+
+    public int PendingMessages => _inbox.Count;
 
     public void Send(NetDataWriter w) => Peer!.Send(w, DeliveryMethod.ReliableOrdered);
 
