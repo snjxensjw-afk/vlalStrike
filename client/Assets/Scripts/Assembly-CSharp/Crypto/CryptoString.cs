@@ -12,6 +12,11 @@ namespace Crypto
 		[SerializeField]
 		private int[] hiddenValue;
 
+		// Shadow copy used to detect simple edits to the serialized encrypted
+		// payload. Null is reserved for legacy instances created before this field.
+		[SerializeField]
+		private string fakeValue;
+
 		private CryptoString(string value)
 		{
 			SetValue(value);
@@ -19,8 +24,10 @@ namespace Crypto
 
 		public void SetValue(string value)
 		{
+			value = value ?? string.Empty;
 			System.Random random = new System.Random();
 			cryptoKey = random.Next(-500, 500);
+			fakeValue = value;
 			hiddenValue = Encrypt(value, cryptoKey);
 		}
 
@@ -51,6 +58,18 @@ namespace Crypto
 			{
 				result = Decrypt(hiddenValue, cryptoKey);
 			}
+
+			// Preserve compatibility with values serialized before fakeValue
+			// was introduced, then verify every subsequent read.
+			if (fakeValue == null)
+			{
+				fakeValue = result;
+			}
+			else if (!string.Equals(result, fakeValue, StringComparison.Ordinal))
+			{
+				CryptoDetector.Detected();
+			}
+
 			return result;
 		}
 
