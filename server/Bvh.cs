@@ -197,22 +197,31 @@ public sealed class Bvh
 
     private static bool HitBox(Vector3 min, Vector3 max, Vector3 origin, Vector3 inv, float maxT)
     {
-        float t1 = (min.X - origin.X) * inv.X;
-        float t2 = (max.X - origin.X) * inv.X;
-        float tmin = MathF.Min(t1, t2);
-        float tmax = MathF.Max(t1, t2);
+        // A zero direction component is parallel to the slab. Do not multiply
+        // a zero offset by infinity: 0 * infinity is NaN and used to reject
+        // valid axis-aligned rays that start exactly on a bounding-box face.
+        float tmin = 0f;
+        float tmax = maxT;
+        if (!ClipSlab(min.X, max.X, origin.X, inv.X, ref tmin, ref tmax) ||
+            !ClipSlab(min.Y, max.Y, origin.Y, inv.Y, ref tmin, ref tmax) ||
+            !ClipSlab(min.Z, max.Z, origin.Z, inv.Z, ref tmin, ref tmax))
+            return false;
 
-        t1 = (min.Y - origin.Y) * inv.Y;
-        t2 = (max.Y - origin.Y) * inv.Y;
-        tmin = MathF.Max(tmin, MathF.Min(t1, t2));
-        tmax = MathF.Min(tmax, MathF.Max(t1, t2));
+        return tmax >= tmin && tmin < maxT;
+    }
 
-        t1 = (min.Z - origin.Z) * inv.Z;
-        t2 = (max.Z - origin.Z) * inv.Z;
-        tmin = MathF.Max(tmin, MathF.Min(t1, t2));
-        tmax = MathF.Min(tmax, MathF.Max(t1, t2));
+    private static bool ClipSlab(float min, float max, float origin, float inv,
+        ref float tmin, ref float tmax)
+    {
+        if (float.IsInfinity(inv))
+            return origin >= min && origin <= max;
 
-        return tmax >= MathF.Max(tmin, 0f) && tmin < maxT;
+        float t1 = (min - origin) * inv;
+        float t2 = (max - origin) * inv;
+        if (t1 > t2) (t1, t2) = (t2, t1);
+        tmin = MathF.Max(tmin, t1);
+        tmax = MathF.Min(tmax, t2);
+        return tmax >= tmin;
     }
 
     private static bool Overlaps(Vector3 amin, Vector3 amax, Vector3 bmin, Vector3 bmax)
