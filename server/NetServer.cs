@@ -516,14 +516,16 @@ public sealed class NetServer
             Reject(session, "Unknown mode");
             return;
         }
-        if (session.Room != null) LeaveRoom(session, false);
-
+        // Do not eject a player from their current room until the requested
+        // replacement room has actually been created. Invalid map keys and
+        // room-limit failures must leave the existing session untouched.
         Room? room = _rooms.Create(name, password, (GameMode)mode, mapKey, maxPlayers, Now);
         if (room == null)
         {
             Reject(session, "Map not found or room limit reached");
             return;
         }
+        if (session.Room != null) LeaveRoom(session, false);
         JoinRoom(session, room);
     }
 
