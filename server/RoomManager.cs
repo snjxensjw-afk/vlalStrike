@@ -10,15 +10,17 @@ public sealed class RoomManager
     private readonly Dictionary<int, Room> _rooms = new();
     private readonly MapRules _rules;
     private readonly Db _db;
+    private readonly AntiCheatSystem _antiCheat;
     private readonly int _maxRooms;
     private int _nextId = 1;
 
-    public RoomManager(Dictionary<string, MapData> maps, int maxRooms, MapRules rules, Db db)
+    public RoomManager(Dictionary<string, MapData> maps, int maxRooms, MapRules rules, Db db, AntiCheatSystem? antiCheat = null)
     {
         _maps = maps;
         _maxRooms = maxRooms;
         _rules = rules;
         _db = db;
+        _antiCheat = antiCheat ?? new AntiCheatSystem(db);
     }
 
     public int Count => _rooms.Count;
@@ -76,7 +78,7 @@ public sealed class RoomManager
         name = name.Trim();
         if (name.Length > 32) name = name[..32];
 
-        Room room = new(id, name, password ?? "", mode, map, maxPlayers, now, _db, Rotation(mode));
+        Room room = new(id, name, password ?? "", mode, map, maxPlayers, now, _db, Rotation(mode), _antiCheat);
         _rooms[id] = room;
         Console.WriteLine($"room {id} created \"{name}\" mode={mode} map={map.Category}/{map.Name} max={room.MaxPlayers}");
         return room;
