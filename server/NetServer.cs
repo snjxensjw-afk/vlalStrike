@@ -532,7 +532,7 @@ public sealed class NetServer
             Log($"[input] drop {session.Player.Name}#{session.Player.Id} {result} seq={seq} " +
                 $"pending={session.Input.Pending} stale={session.Input.DroppedStale} " +
                 $"rate={session.Input.DroppedOverRate} full={session.Input.DroppedFull} " +
-                $"invalid={session.Input.DroppedInvalid}");
+                $"invalid={session.Input.DroppedInvalid} invalidButtons={session.Input.DroppedInvalidButtons}");
         }
     }
 
