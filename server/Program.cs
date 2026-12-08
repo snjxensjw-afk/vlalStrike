@@ -80,9 +80,14 @@ while (!stop.IsSet)
     last = now;
     if (accumulator > 0.5) accumulator = 0.5;
 
+    // Give every catch-up simulation step its own monotonic timestamp.
+    // Reusing wall-clock 'now' for multiple ticks makes PositionHistory.Record
+    // see duplicate timestamps and repeatedly clear lag-compensation history.
+    double tickNow = now - accumulator;
     while (accumulator >= step)
     {
-        server.Tick((float)now, (float)step);
+        tickNow += step;
+        server.Tick((float)tickNow, (float)step);
         accumulator -= step;
     }
 
