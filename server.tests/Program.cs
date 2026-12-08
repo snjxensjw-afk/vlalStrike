@@ -85,6 +85,7 @@ internal static class Program
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("anti-cheat: dossier stores signals and temporary bans need repeated independent evidence", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
+        Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
@@ -2145,6 +2146,25 @@ internal sealed class Arena : IDisposable
         Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
     }
 
+
+    private static void OccludedShotEvidenceNeedsRepeatedTargetShots()
+    {
+        OccludedShotEvidence evidence = new();
+        Check.True(!evidence.Register(7, 1f), "one prefire must not reduce trust");
+        Check.True(!evidence.Register(7, 2f), "two blocked shots are still only telemetry");
+        Check.True(!evidence.Register(7, 3f), "three blocked shots are still below threshold");
+        Check.True(evidence.Register(7, 4f), "four shots at the same enemy inside the window create evidence");
+        Check.True(!evidence.Register(7, 5f), "a new evidence window starts after scoring");
+
+        OccludedShotEvidence differentTarget = new();
+        Check.True(!differentTarget.Register(7, 1f), "first target sample");
+        Check.True(!differentTarget.Register(8, 2f), "switching target resets the sequence");
+        Check.True(!differentTarget.Register(8, 3f), "new target has only two samples");
+
+        OccludedShotEvidence expired = new();
+        Check.True(!expired.Register(7, 1f), "first sample in time window");
+        Check.True(!expired.Register(7, 14f), "expired sequence restarts instead of scoring");
+    }
 
     private static void AimRotationRateLimited()
     {
