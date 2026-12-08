@@ -83,6 +83,7 @@ internal static class Program
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
+        Tests.Add(("anti-cheat: dossier stores signals and temporary bans need repeated independent evidence", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
@@ -127,6 +128,24 @@ internal static class Program
         WeaponUpgradeTests.Register();
         Tests.Add(("geometry: Unity collision dumps match their manifest and load through MapStore", GeometryDumpsLoad));
         Tests.Add(("geometry: server BVH replays every Unity ray (hit/miss exact, 1 mm on solid hits)", GeometryRayParity));
+    }
+
+    private static void AntiCheatDossierAndBanThreshold()
+    {
+        Profile profile = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("anticheat-dossier-test-token"));
+        var initial = TestDb.GetAntiCheatStatus(profile.AccountId);
+        Check.Eq(100, initial.TrustScore, "new account starts with full trust");
+        var first = TestDb.RecordAntiCheatSignal(profile.AccountId, "aim_rate_clamp", 2, "test aim anomaly");
+        Check.True(first.Recorded, "first signal is recorded");
+        var duplicate = TestDb.RecordAntiCheatSignal(profile.AccountId, "aim_rate_clamp", 2, "duplicate inside cooldown");
+        Check.True(!duplicate.Recorded, "same category is coalesced inside cooldown");
+        Check.Eq(98, duplicate.TrustScore, "duplicate does not reduce trust twice");
+        string[] categories = { "speed_clamp", "invalid_state", "depenetration", "packet_violation", "impossible_state" };
+        foreach (string category in categories)
+            TestDb.RecordAntiCheatSignal(profile.AccountId, category, 20, "independent test evidence");
+        var status = TestDb.GetAntiCheatStatus(profile.AccountId);
+        Check.Eq(0, status.TrustScore, "trust is clamped at zero");
+        Check.True(status.BanUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "multiple independent events trigger a temporary ban");
     }
 
     private static void InventoryOwnershipKeys()
