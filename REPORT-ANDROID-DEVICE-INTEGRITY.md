@@ -17,29 +17,46 @@ In particular, this local pass does **not** guarantee that every app-cloning or 
 
 ## Distribution model: Telegram APK (outside Google Play)
 
-VlalStrike is intended to be distributed directly as an APK through Telegram. The production policy must therefore **not** require Google Play install licensing or Play app recognition.
+VlalStrike is configured with Android application ID `com.byvlal.vlalstrike` and is intended to be distributed directly as an APK through Telegram. The game does not need to be published in the Google Play Store to use Firebase App Check with its Play Integrity provider.
 
-Google's published guidance distinguishes these verdicts:
+The recommended integration path for this Unity project is **Firebase App Check + Play Integrity**:
 
-- `PLAY_RECOGNIZED` identifies an app and signing certificate recognized by Google Play. A privately distributed APK is not eligible for this verdict.
-- `LICENSED` indicates that the user installed or acquired the app through Google Play; sideloaded installs can return `UNLICENSED`.
-- `MEETS_DEVICE_INTEGRITY` is a device-integrity verdict and can be used as the relevant Play Integrity signal for an app distributed exclusively outside Google Play.
+- Firebase documents support for apps distributed exclusively outside Google Play.
+- For this distribution model, configure App Check with **PLAY_RECOGNIZED not required**, **LICENSED not required**, and **Device integrity required**.
+- A Telegram-installed APK can be `UNLICENSED`; that must not by itself cause rejection.
+- The Firebase/Google Cloud project still needs the Play Integrity setup and Play Console project-linking/configuration. This is developer-console setup, not a requirement to publish the game to the store.
+- Register the Android app in Firebase using the exact package ID and the SHA-256 fingerprint of the release APK signing certificate.
 
-For this distribution model, configure the backend policy around the device-integrity verdict. Do not reject a Telegram installation merely because `PLAY_RECOGNIZED` or `LICENSED` is absent.
+Official setup references:
+- https://firebase.google.com/docs/app-check/android/play-integrity-provider
+- https://firebase.google.com/docs/app-check/unity/default-providers
+- https://firebase.google.com/docs/app-check/unity/custom-resource
+- https://firebase.google.com/docs/app-check/custom-resource-backend
 
-## Required next layer for production enforcement
+## Required integration steps
 
-1. Integrate the Android Play Integrity API in the client and request a fresh integrity token at authentication (and again for sensitive session transitions when appropriate).
-2. Send the opaque token to the game server. The server must decode/verify it with Google's service, not trust a client-supplied boolean or client-parsed verdict.
-3. Validate request binding (`requestHash` or nonce), package identity where available, timestamp, and replay protection. Do not cache a verdict as a permanent device pass.
-4. For Telegram-only distribution, evaluate `MEETS_DEVICE_INTEGRITY` and apply a tiered policy. Treat missing/empty verdicts as a failed or inconclusive integrity check according to a configurable policy; provide a clear restriction message and a review path rather than silently banning the account.
-5. Separately protect the APK build identity. Since Play app recognition is not available for a private sideloaded build, investigate Android hardware-backed Key Attestation and signing-certificate binding before claiming the server can prove the APK is unmodified. Do not embed a reusable server secret in the APK.
-6. Keep local root/emulator heuristics as an additional signal, not the sole security boundary.
+1. Create or select a Firebase project and register Android app ID `com.byvlal.vlalstrike`.
+2. Obtain the SHA-256 fingerprint for the actual release signing certificate. Do not commit or share the keystore or private key.
+3. Link the Firebase project's Google Cloud project to the app's Play Integrity configuration in Play Console. The app does not have to be publicly released on Google Play.
+4. In Firebase App Check, select the Play Integrity provider and configure the outside-Google-Play policy: do not require `PLAY_RECOGNIZED` or `LICENSED`; require `MEETS_DEVICE_INTEGRITY`.
+5. Add the Firebase Unity SDK's App Check package and Android configuration files to the Unity project. Initialize the Play Integrity provider before other Firebase services.
+6. Before the VlalStrike UDP hello, obtain an App Check token using `FirebaseAppCheck.DefaultInstance.GetAppCheckTokenAsync(false)` and include it in the authenticated handshake. Do not put tokens in URLs or logs.
+7. Verify the token on the trusted VlalStrike server using Firebase App Check's documented JWT/JWKS verification rules. Validate signature, RS256, issuer, expiry, project audience, and the expected Firebase app ID. Never accept a client-supplied `isValid` flag.
+8. Add replay protection for one-time/limited-use tokens and a configurable rollout policy. Start in telemetry mode, then enforce after real-device testing.
 
-The current server handshake authenticates using a locally stored client token and does not yet verify a device-integrity token. The current Android checks and this report are source changes only; a Unity Android build and physical-device tests have not yet been completed.
+## Current implementation status
+
+- Local Android root/emulator heuristics: implemented, source-only.
+- Firebase App Check Unity SDK: not yet installed or initialized.
+- Firebase project, Play Integrity linkage, and release signing-certificate fingerprint: not configured in this repository.
+- Server-side App Check token verification and handshake integration: not yet implemented.
+- Unity Android build and physical-device tests: not yet completed.
+
+The current server handshake authenticates using a locally stored client token and does not yet verify a device-integrity token. Do not enable strict server enforcement until the Firebase configuration, client token acquisition, server verification, and release-device tests are complete.
 
 ## Operational requirements
 
-- Keep Google service-account credentials only on the trusted backend (for example, protected server environment variables or a secret store); never commit them or ship them in the APK.
+- Keep Firebase service credentials (if later required for other server operations) only on the trusted backend; never commit them or ship them in the APK.
+- Never ship Firebase App Check debug tokens in production builds. Keep debug provider builds separate and private.
 - Test on ordinary certified Android devices, rooted devices, emulators, and Telegram-installed release APKs before enabling strict enforcement.
-- Start with telemetry or a configurable enforcement mode to identify false positives. Do not issue permanent account bans based only on device-integrity failures.
+- Do not issue permanent account bans based only on device-integrity failures. Use an access restriction with a clear message and review path.
