@@ -2456,8 +2456,7 @@ internal sealed class TestClient : IDisposable
             }
             Thread.Sleep(10);
         }
-        throw new CheckException("no S
-JoinOk from the server");
+        throw new CheckException("no SJoinOk from the server");
     }
 
     private static float Time() => (float)Environment.TickCount64 / 1000f;
