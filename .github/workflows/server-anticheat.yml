@@ -1,0 +1,39 @@
+name: Server anti-cheat regression checks
+
+on:
+  push:
+    branches:
+      - anticheat-hardening
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-anticheat-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-tests:
+    name: Build server and run regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore test and server projects
+        run: dotnet restore server.tests/VlalStrike.Tests.csproj
+
+      - name: Build server and test runner
+        run: dotnet build server.tests/VlalStrike.Tests.csproj --configuration Release --no-restore
+
+      - name: Run server regression suite
+        run: dotnet server.tests/bin/Release/net8.0/VlalStrike.Tests.dll
