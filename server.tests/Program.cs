@@ -939,22 +939,23 @@ internal static class Program
     {
         PlayerInputQueue q = new();
         q.BeginTick();
-        Check.Eq(InputAccept.Accepted, q.Enqueue(1, 1, 5f, -9f, 765f, 200f, 0xFF), "finite frame is accepted");
+        Check.Eq(InputAccept.Accepted, q.Enqueue(1, 1, 5f, -9f, 765f, 200f, Protocol.ValidInputButtons), "finite frame is accepted");
 
         InputFrame frame = default;
         Check.True(q.TryDequeue(out frame), "frame is queued");
         Check.Eq(1f, frame.MoveX, "moveX is clamped to 1");
         Check.Eq(-1f, frame.MoveZ, "moveZ is clamped to -1");
-        Check.Eq(45f, frame.Yaw, "yaw wraps like Room.SetInput (765 % 360)");
+        Check.Eq(45f, frame.Yaw, "yaw wraps into [0, 360)");
         Check.Eq(89f, frame.Pitch, "pitch is clamped to 89");
-        Check.Eq((byte)0xFF, frame.Buttons, "buttons keep reload/crouch bits untouched");
+        Check.Eq(Protocol.ValidInputButtons, frame.Buttons, "only defined gameplay button bits are accepted");
 
         q.BeginTick();
         Check.Eq(InputAccept.Invalid, q.Enqueue(2, 1, float.NaN, 0f, 0f, 0f, 0), "NaN move is rejected");
         Check.Eq(InputAccept.Invalid, q.Enqueue(3, 1, 0f, 0f, float.PositiveInfinity, 0f, 0), "infinite yaw is rejected");
+        Check.Eq(InputAccept.Invalid, q.Enqueue(4, 1, 0f, 0f, 0f, 0f, 0x80), "undefined button bits are rejected");
         Check.Eq(1u, q.LastAccepted, "invalid frames do not advance the ack");
         Check.Eq(0, q.Pending, "invalid frames never enter the queue");
-        Check.Eq(2L, q.DroppedInvalid, "invalid frames are counted");
+        Check.Eq(3L, q.DroppedInvalid, "invalid frames are counted");
     }
 
     // ------------------------------------------------------- protocol v7 wire
