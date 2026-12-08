@@ -960,9 +960,9 @@ internal static class Program
         Check.Eq((byte)0, frame.Buttons, "unknown button flags are discarded");
 
         q.BeginTick();
-        Check.Eq(InputAccept.Invalid, q.Enqueue(2, 1, float.NaN, 0f, 0f, 0f, 0), "NaN move is rejected");
-        Check.Eq(InputAccept.Invalid, q.Enqueue(3, 1, 0f, 0f, float.PositiveInfinity, 0f, 0), "infinite yaw is rejected");
-        Check.Eq(1u, q.LastAccepted, "invalid frames do not advance the ack");
+        Check.Eq(InputAccept.Invalid, q.Enqueue(3, 1, float.NaN, 0f, 0f, 0f, 0), "NaN move is rejected");
+        Check.Eq(InputAccept.Invalid, q.Enqueue(4, 1, 0f, 0f, float.PositiveInfinity, 0f, 0), "infinite yaw is rejected");
+        Check.Eq(2u, q.LastAccepted, "invalid frames do not advance the ack");
         Check.Eq(0, q.Pending, "invalid frames never enter the queue");
         Check.Eq(2L, q.DroppedInvalid, "invalid frames are counted");
     }
