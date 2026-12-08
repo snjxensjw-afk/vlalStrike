@@ -12,10 +12,10 @@ public sealed class Config
     public bool Diag;
     public float Seconds; // 0 = run until Ctrl-C
 
-    // A player that sends no packet at all for this long is removed from the
-    // room like a normal disconnect. The client pings every second and sends
-    // CPos/CInput at 30 Hz, so this only fires for a frozen, crashed or
-    // force-stopped app, never for a slow level load.
+    // An authenticated session that sends no packets for this long is
+    // disconnected, whether it is in a room or waiting in the lobby. An
+    // unauthenticated peer gets at most min(10s, IdleTimeout) to complete hello.
+    // The client pings every second and sends input while playing.
     public float IdleTimeout = 15f;
 
     // Built-in bots. The server owns them, so a restart brings the rooms back
