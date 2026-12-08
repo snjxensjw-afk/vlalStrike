@@ -621,9 +621,6 @@ internal static class Program
         // reliable weapon broadcasts or rapidly flicker other clients.
         a.Room.SelectWeapon(p, 2, 1, 8, a.Now);
         Check.Eq(7, p.WeaponSkinId, "rapid skin change is rejected");
-        a.Step(Room.SwitchCooldown + 0.05f);
-        a.Room.SelectWeapon(p, 2, 1, 8, a.Now);
-        Check.Eq(8, p.WeaponSkinId, "skin change is accepted after its cooldown");
 
         // Switching to another rifle in the same slot is subject to cooldown.
         a.Room.SelectWeapon(p, 2, 12, 0, a.Now);
@@ -631,6 +628,8 @@ internal static class Program
         Check.Near(accumulated, p.Accuracy, 1e-4f, "rejected switch preserves spread");
 
         a.Step(Room.SwitchCooldown + 0.05f);
+        a.Room.SelectWeapon(p, 2, 1, 8, a.Now);
+        Check.Eq(8, p.WeaponSkinId, "skin change is accepted after its cooldown");
         a.Room.SelectWeapon(p, 2, 12, 0, a.Now);
         Check.Eq(12, p.WeaponId, "same-slot switch is accepted after cooldown");
         Check.Near(MathF.Min(Room.MaxAccuracy, Room.WeaponFor(p, 2).Accuracy * Room.AccuracyScale),
