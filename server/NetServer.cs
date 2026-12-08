@@ -60,7 +60,7 @@ public sealed class NetServer
         _config = config;
         _db = db;
         _antiCheat = new AntiCheatSystem(db);
-        _rooms = new RoomManager(maps, config.MaxRooms, rules, db);
+        _rooms = new RoomManager(maps, config.MaxRooms, rules, db, _antiCheat);
         _listener = new EventBasedNetListener();
         _net = new NetManager(_listener)
         {
