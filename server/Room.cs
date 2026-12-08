@@ -72,6 +72,8 @@ public sealed class Player
     public readonly float[] NextFire = new float[3];
     public readonly float[] ReloadEnd = new float[3];
     public float NextSwitch;
+    // Cosmetic skin changes are rate-limited independently from weapon switching.
+    public float NextSkinAt;
     // Crosshair state, mirrors UICrosshair.Accuracy on the client: it grows
     // per shot, decays to 5 over a second and starts at Accuracy * 1.5 when a
     // gun is drawn. Lives on the server so cheating the client crosshair
@@ -1627,6 +1629,10 @@ public sealed class Room
             // client can cancel accumulated recoil by repeating this packet.
             if (p.WeaponSkinIds[slot] != weaponSkinId)
             {
+                // Skin changes do not affect combat stats, but each one causes
+                // a reliable broadcast. Throttle rapid cosmetic cycling too.
+                if (now < p.NextSkinAt) return;
+                p.NextSkinAt = now + SwitchCooldown;
                 p.WeaponSkinId = weaponSkinId;
                 p.WeaponSkinIds[slot] = weaponSkinId;
                 BroadcastWeapon(p);
