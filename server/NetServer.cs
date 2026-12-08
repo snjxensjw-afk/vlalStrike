@@ -427,6 +427,15 @@ public sealed class NetServer
 
         string tokenHash = NameRules.Sha256Hex(token);
         Profile profile = _db.GetOrCreateByToken(tokenHash);
+        var antiCheat = _db.GetAntiCheatStatus(profile.AccountId);
+        long unixNow = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (antiCheat.BanUntil > unixNow)
+        {
+            long remainingHours = Math.Max(1, (antiCheat.BanUntil - unixNow + 3599) / 3600);
+            Reject(session, $"Временная блокировка античитом. Осталось примерно {remainingHours} ч. Код: AC-TRUST");
+            session.Peer.Disconnect();
+            return;
+        }
         session.AccountId = profile.AccountId;
         session.Name = profile.Name;
         session.PlayerId = NextPlayerId();
