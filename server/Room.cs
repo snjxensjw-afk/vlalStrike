@@ -53,6 +53,7 @@ public sealed class Player
     public long OccludedShotCount;
     public float LastOccludedShotAt;
     public float LastOccludedShotLog;
+    public OccludedShotEvidence OccludedShotEvidence;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -942,9 +943,15 @@ public sealed class Room
         var status = _db.RecordAntiCheatSignal(p.AccountId, category, points, details);
         if (!status.Recorded) return;
         Console.WriteLine($"[anticheat-dossier] {p.Name}#{p.Id} category={category} score={status.TrustScore} details={details}");
-        if (status.BanUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        if (status.BanUntil == long.MaxValue)
         {
-            Console.WriteLine($"[anticheat-ban] temporary account block until={status.BanUntil} account={p.AccountId}");
+            Console.WriteLine($"[anticheat-ban] permanent account block account={p.AccountId}");
+            p.Peer.Disconnect();
+        }
+        else if (status.BanUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        {
+            // Compatibility for a legacy temporary ban written by an older build.
+            Console.WriteLine($"[anticheat-ban] legacy account block until={status.BanUntil} account={p.AccountId}");
             p.Peer.Disconnect();
         }
     }
@@ -1350,16 +1357,19 @@ public sealed class Room
                 // on its own because legitimate prefire can look identical.
                 if (!occlusionAuditedThisShot &&
                     Collision.RayPlayers(eye, dir, weapon.Distance, candidates,
-                        out _, out float behindWallDistance, out _) &&
+                        out int behindWallTargetId, out float behindWallDistance, out _) &&
                     behindWallDistance > worldDist + 0.20f)
                 {
                     p.OccludedShotCount++;
                     p.LastOccludedShotAt = now;
-                    // Repeated shots whose server ray continues through a solid
-                    // surface toward a rewound enemy lower trust slowly. A single
-                    // prefire is not enough to cause a ban.
-                    RecordSuspicion(p, "occluded_shot_attempt", 1,
-                        $"server ray blocked by map at {worldDist:F2}m; enemy ray distance={behindWallDistance:F2}m", now);
+                    // One prefire or a short burst is not enough to reduce trust.
+                    // Score only a repeated sequence against the same rewound
+                    // enemy: four separate trigger shots inside twelve seconds.
+                    if (p.OccludedShotEvidence.Register(behindWallTargetId, now))
+                    {
+                        RecordSuspicion(p, "occluded_shot_attempt", 1,
+                            $"repeated blocked shots target={behindWallTargetId}; wall={worldDist:F2}m; target={behindWallDistance:F2}m", now);
+                    }
                     occlusionAuditedThisShot = true;
                     if (Verbose && now - p.LastOccludedShotLog > 1f)
                     {
