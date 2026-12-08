@@ -83,7 +83,7 @@ internal static class Program
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
-        Tests.Add(("anti-cheat: dossier stores signals and temporary bans need repeated independent evidence", AntiCheatDossierAndBanThreshold));
+        Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
