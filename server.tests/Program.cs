@@ -2173,6 +2173,12 @@ internal sealed class Arena : IDisposable
         Check.True(map.Raycast(Vector3.Zero, Vector3.UnitZ, 20f, out float distance, out _),
             "primitive-only map must still block a shot ray");
         Check.Near(4f, distance, 0.001f, "shot must stop at the primitive wall surface");
+
+        var target = new[] { (Id: 7, Feet: new Vector3(0f, -0.9f, 10f),
+            Radius: Collision.Radius, Height: Collision.Height) };
+        Check.True(!Collision.RayPlayers(Vector3.Zero, Vector3.UnitZ, distance, target,
+            out _, out _, out _), "player behind the primitive wall must not be hit");
+
         Check.True(!map.Raycast(Vector3.Zero, Vector3.UnitX, 20f, out _, out _),
             "ray that misses the primitive must remain unobstructed");
     }
