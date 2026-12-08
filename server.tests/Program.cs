@@ -1865,7 +1865,6 @@ internal sealed class LoopbackPeer : IDisposable
         int port = Program.FreePort();
         _listener.ConnectionRequestEvent += request => request.AcceptIfKey(Protocol.ConnectionKey);
         _listener.PeerConnectedEvent += peer => Peer = peer;
-        _listener.PeerDisconnectedEvent += (_, _) => WasDisconnected = true;
         _clientListener.NetworkReceiveEvent += (_, reader, _, _) =>
         {
             byte[] data = reader.GetRemainingBytes();
@@ -1983,6 +1982,7 @@ internal sealed class TestClient : IDisposable
         _token = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes("vlalstrike-test:" + name))).ToLowerInvariant();
         _listener.PeerConnectedEvent += peer => Peer = peer;
+        _listener.PeerDisconnectedEvent += (_, _) => WasDisconnected = true;
         _listener.NetworkReceiveEvent += (_, reader, _, _) =>
         {
             byte[] data = reader.GetRemainingBytes();
