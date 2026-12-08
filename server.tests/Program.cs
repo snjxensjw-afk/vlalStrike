@@ -639,20 +639,20 @@ internal static class Program
         Player shooter = a.P;
         Player ally = a.AddDummy(2);
         ally.Team = shooter.Team;
-        ally.Position = shooter.Position + new Vector3(0f, 0f, 1.5f);
         ally.SpawnProtect = 0f;
         ally.Health = 1000;
         ally.MaxHealth = 1000;
 
-        shooter.Yaw = 0f;
-        shooter.Pitch = 0f;
-        shooter.RewindOverrideSeconds = 0f;
-        shooter.Buttons = Protocol.BtnFire;
-        a.Step(0.02f, 0.02f);
-        shooter.Buttons = 0;
+        // Call the final server damage boundary directly: this ensures the
+        // safety check remains effective even if a future caller forgets to
+        // filter teammates before resolving a hit.
+        MethodInfo damage = typeof(Room).GetMethod("Damage", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new Exception("Room.Damage method not found");
+        damage.Invoke(a.Room, new object[] { ally, shooter, 50, false, ally.Position, a.Now });
+        damage.Invoke(a.Room, new object?[] { ally, null, -25, false, ally.Position, a.Now });
 
-        Check.Eq(1000, ally.Health, "a teammate cannot receive damage from a server-resolved shot");
-        Check.True(ally.Alive, "friendly fire cannot kill a teammate");
+        Check.Eq(1000, ally.Health, "friendly or non-positive damage cannot change health");
+        Check.True(ally.Alive, "rejected damage cannot kill a teammate");
     }
 
     private static void ShotgunPelletsDamage()
