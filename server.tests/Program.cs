@@ -945,9 +945,18 @@ internal static class Program
         Check.True(q.TryDequeue(out frame), "frame is queued");
         Check.Eq(1f, frame.MoveX, "moveX is clamped to 1");
         Check.Eq(-1f, frame.MoveZ, "moveZ is clamped to -1");
-        Check.Eq(45f, frame.Yaw, "yaw wraps like Room.SetInput (765 % 360)");
+        Check.Eq(45f, frame.Yaw, "yaw wraps to the 0..360 range (765 % 360)");
         Check.Eq(89f, frame.Pitch, "pitch is clamped to 89");
-        Check.Eq((byte)0xFF, frame.Buttons, "buttons keep reload/crouch bits untouched");
+        Check.Eq((byte)(Protocol.BtnJump | Protocol.BtnCrouch | Protocol.BtnFire | Protocol.BtnReload),
+            frame.Buttons, "only defined gameplay button bits are retained");
+
+        q.BeginTick();
+        Check.Eq(InputAccept.Accepted, q.Enqueue(2, 1, 0f, 0f, -725f, -200f, 0xF0),
+            "negative yaw and unknown button flags are accepted after sanitization");
+        Check.True(q.TryDequeue(out frame), "sanitized second frame is queued");
+        Check.Eq(355f, frame.Yaw, "negative yaw wraps into the 0..360 range");
+        Check.Eq(-89f, frame.Pitch, "pitch is clamped to -89");
+        Check.Eq((byte)0, frame.Buttons, "unknown button flags are discarded");
 
         q.BeginTick();
         Check.Eq(InputAccept.Invalid, q.Enqueue(2, 1, float.NaN, 0f, 0f, 0f, 0), "NaN move is rejected");
