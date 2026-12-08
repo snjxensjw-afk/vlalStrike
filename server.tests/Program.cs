@@ -89,6 +89,7 @@ internal static class Program
         Tests.Add(("weapon: respawn after going dry returns to slot 2 with full magazines", RespawnReturnsToPrimary));
         Tests.Add(("weapon table: 38 client weapons decoded, AK-47 matches the asset", WeaponTableDecoded));
         Tests.Add(("spread: 10 AK shots spend 10 rounds and cap the crosshair, 1 s decays it to 5", AccuracyGrowthAndDecay));
+        Tests.Add(("anti-cheat: repeated weapon selection cannot reset spread or bypass switch cooldown", WeaponReselectCannotResetSpread));
         Tests.Add(("shotgun: one trigger pull fires every pellet and each pellet does zone damage", ShotgunPelletsDamage));
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
@@ -576,6 +577,35 @@ internal static class Program
         Check.Near(Room.AccuracyFloor, p.Accuracy, 1e-3f,
             "one second without firing decays the crosshair to the 5 floor");
         Check.Eq(startMag - 10, p.Mag[2], "the released trigger fired nothing during the decay");
+    }
+
+    private static void WeaponReselectCannotResetSpread()
+    {
+        using Arena a = new();
+        Player p = a.P;
+        Check.True(Weapons.TryGet(1, out WeaponInfo ak), "AK-47 exists in the weapon table");
+
+        a.Room.SelectWeapon(p, 2, 1, 0, a.Now);
+        Check.Eq(1, p.WeaponId, "AK selected");
+        p.Accuracy = MathF.Min(Room.MaxAccuracy, ak.Accuracy * Room.AccuracyScale + 12f);
+        float accumulated = p.Accuracy;
+
+        // Re-selecting the same id, even with a cosmetic change, must not
+        // erase server-side spread accumulated while firing.
+        a.Room.SelectWeapon(p, 2, 1, 7, a.Now);
+        Check.Near(accumulated, p.Accuracy, 1e-4f, "same-weapon request preserves spread");
+        Check.Eq(7, p.WeaponSkinId, "same-weapon request may update its cosmetic skin");
+
+        // Switching to another rifle in the same slot is subject to cooldown.
+        a.Room.SelectWeapon(p, 2, 12, 0, a.Now);
+        Check.Eq(1, p.WeaponId, "early same-slot weapon switch is rejected");
+        Check.Near(accumulated, p.Accuracy, 1e-4f, "rejected switch preserves spread");
+
+        a.Step(Room.SwitchCooldown + 0.05f);
+        a.Room.SelectWeapon(p, 2, 12, 0, a.Now);
+        Check.Eq(12, p.WeaponId, "same-slot switch is accepted after cooldown");
+        Check.Near(MathF.Min(Room.MaxAccuracy, Room.WeaponFor(p, 2).Accuracy * Room.AccuracyScale),
+            p.Accuracy, 1e-4f, "accepted weapon change initializes its own spread");
     }
 
     /// <summary>
