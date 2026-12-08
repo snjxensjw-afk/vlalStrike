@@ -1,4 +1,5 @@
 using CodeStage.AntiCheat.Detectors;
+using Crypto;
 using UnityEngine;
 
 /// <summary>
@@ -36,6 +37,12 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
     private static void StartDetectors()
     {
+        // The project's Crypto* wrappers already call CryptoDetector.Detected()
+        // when their hidden and shadow values diverge. Without this callback,
+        // those checks detect tampering but silently do nothing.
+        CryptoDetector.StartDetection(OnCryptoValueTampered);
+        Debug.Log("[AntiCheat] Crypto* tamper callback connected");
+
         // ACTk compares independent clocks and requires repeated mismatches,
         // which reduces false positives caused by normal frame-time spikes.
         try
@@ -78,7 +85,12 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
     private static void OnObscuredValueTampered()
     {
-        ReportDetection("protected value tampering");
+        ReportDetection("ACTk protected value tampering");
+    }
+
+    private static void OnCryptoValueTampered()
+    {
+        ReportDetection("Crypto* shadow-value mismatch");
     }
 
     private static void ReportDetection(string reason)
