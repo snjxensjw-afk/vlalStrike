@@ -1574,23 +1574,23 @@ public sealed class Room
         if (weaponId <= 0) weaponId = SlotDefaults[slot];
         if (!Weapons.FitsSlot(weaponId, slot, out WeaponInfo picked)) return;
 
-        if (p.WeaponSlot == slot)
+        if (p.WeaponSlot == slot && p.WeaponIds[slot] == weaponId)
         {
-            // Same slot (bots re-send it every 30 s): refresh the model only,
-            // never touch ammo or timers. A different id inside the same class
-            // converts the slot's ammo instead of refilling it (see below).
-            if (p.WeaponIds[slot] != weaponId) ConvertSlotAmmo(p, slot, picked);
-            p.WeaponId = weaponId;
-            p.WeaponSkinId = weaponSkinId;
-            p.WeaponIds[slot] = weaponId;
-            p.WeaponSkinIds[slot] = weaponSkinId;
-            p.Accuracy = MathF.Min(MaxAccuracy, picked.Accuracy * AccuracyScale);
-            BroadcastWeapon(p);
+            // Re-sending the currently held weapon may refresh its cosmetic
+            // skin, but must never reset server spread/accuracy. Otherwise a
+            // client can cancel accumulated recoil by repeating this packet.
+            if (p.WeaponSkinIds[slot] != weaponSkinId)
+            {
+                p.WeaponSkinId = weaponSkinId;
+                p.WeaponSkinIds[slot] = weaponSkinId;
+                BroadcastWeapon(p);
+            }
             return;
         }
 
-        // (3) rate limit. 2 -> 1 -> 2 used to hand out a full magazine on
-        // every tap; now a switch that comes too early is simply refused.
+        // A different weapon id is a real switch even when it stays in the
+        // same slot. Apply the same cooldown so cycling same-class weapons
+        // cannot repeatedly reset spread or bypass switch timing.
         if (now < p.NextSwitch) return;
 
         int oldSlot = Math.Clamp(p.WeaponSlot, 0, 2);
