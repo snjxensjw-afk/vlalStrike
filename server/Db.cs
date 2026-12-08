@@ -482,22 +482,11 @@ VALUES ($id, $hash, '', $now, $now)";
                 score = reader.GetInt32(0);
                 banUntil = reader.GetInt64(1);
             }
-            int eventCount;
-            int categoryCount;
-            using (SqliteCommand count = c.CreateCommand())
+            // The trust scale is the only ban threshold: reaching exactly zero
+            // permanently bans the account. No temporary bans or extra counters.
+            if (score == 0 && banUntil != long.MaxValue)
             {
-                count.Transaction = tx;
-                count.CommandText = "SELECT COUNT(*), COUNT(DISTINCT category) FROM anticheat_events WHERE account_id=$id AND occurred >= $cutoff";
-                count.Parameters.AddWithValue("$id", accountId);
-                count.Parameters.AddWithValue("$cutoff", now - 7 * 86400);
-                using SqliteDataReader reader = count.ExecuteReader();
-                reader.Read();
-                eventCount = reader.GetInt32(0);
-                categoryCount = reader.GetInt32(1);
-            }
-            if (score <= 15 && eventCount >= 6 && categoryCount >= 2 && banUntil <= now)
-            {
-                banUntil = long.MaxValue; // Permanent account ban after the high-confidence threshold.
+                banUntil = long.MaxValue;
                 using SqliteCommand ban = c.CreateCommand();
                 ban.Transaction = tx;
                 ban.CommandText = "UPDATE anticheat_profiles SET ban_until=$until, updated=$now WHERE account_id=$id";
