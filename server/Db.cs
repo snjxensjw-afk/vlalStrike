@@ -136,6 +136,13 @@ CREATE INDEX IF NOT EXISTS inventory_account ON inventory(account_id);
             EnsureColumn(c, "level", "INTEGER NOT NULL DEFAULT 1");
             EnsureColumn(c, "headshots", "INTEGER NOT NULL DEFAULT 0");
             EnsureColumn(c, "gold", "INTEGER NOT NULL DEFAULT 0");
+            EnsureColumn(c, "firebase_uid", "TEXT");
+
+            using (SqliteCommand firebaseIdx = c.CreateCommand())
+            {
+                firebaseIdx.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS accounts_firebase_uid ON accounts(firebase_uid) WHERE firebase_uid IS NOT NULL";
+                firebaseIdx.ExecuteNonQuery();
+            }
 
             using (SqliteCommand idx = c.CreateCommand())
             {
@@ -205,6 +212,69 @@ VALUES ($id, $hash, '', $now, $now)";
             }
 
             return Load(c, accountId, created);
+        }
+    }
+
+    /// <summary>
+    /// Atomically links a verified Firebase UID to an existing legacy account.
+    /// This method must only be called after FirebaseIdTokenVerifier has verified
+    /// the ID token. It never creates or merges accounts and never overwrites a
+    /// UID already linked to a different account.
+    /// </summary>
+    public bool TryLinkFirebaseUid(string accountId, string firebaseUid)
+    {
+        if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(firebaseUid) ||
+            firebaseUid.Length > 128 || firebaseUid.Any(char.IsControl))
+            return false;
+
+        lock (_lock)
+        {
+            using SqliteConnection c = Open();
+            using SqliteTransaction tx = c.BeginTransaction();
+
+            using SqliteCommand find = c.CreateCommand();
+            find.Transaction = tx;
+            find.CommandText = "SELECT id FROM accounts WHERE firebase_uid = $uid LIMIT 1";
+            find.Parameters.AddWithValue("$uid", firebaseUid);
+            string? existingAccount = find.ExecuteScalar() as string;
+            if (existingAccount != null)
+            {
+                tx.Commit();
+                return string.Equals(existingAccount, accountId, StringComparison.Ordinal);
+            }
+
+            using SqliteCommand update = c.CreateCommand();
+            update.Transaction = tx;
+            update.CommandText = "UPDATE accounts SET firebase_uid = $uid WHERE id = $id AND firebase_uid IS NULL";
+            update.Parameters.AddWithValue("$uid", firebaseUid);
+            update.Parameters.AddWithValue("$id", accountId);
+            bool linked = update.ExecuteNonQuery() == 1;
+            tx.Commit();
+            return linked;
+        }
+    }
+
+    /// <summary>Loads an existing account by a previously linked, verified Firebase UID.</summary>
+    public Profile? GetByFirebaseUid(string firebaseUid)
+    {
+        if (string.IsNullOrWhiteSpace(firebaseUid) || firebaseUid.Length > 128)
+            return null;
+
+        lock (_lock)
+        {
+            using SqliteConnection c = Open();
+            using SqliteCommand find = c.CreateCommand();
+            find.CommandText = "SELECT id FROM accounts WHERE firebase_uid = $uid LIMIT 1";
+            find.Parameters.AddWithValue("$uid", firebaseUid);
+            string? accountId = find.ExecuteScalar() as string;
+            if (accountId == null) return null;
+
+            using SqliteCommand touch = c.CreateCommand();
+            touch.CommandText = "UPDATE accounts SET last_seen = $now WHERE id = $id";
+            touch.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            touch.Parameters.AddWithValue("$id", accountId);
+            touch.ExecuteNonQuery();
+            return Load(c, accountId, false);
         }
     }
 
