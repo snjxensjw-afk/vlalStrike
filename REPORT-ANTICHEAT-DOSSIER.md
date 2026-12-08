@@ -20,19 +20,16 @@
 
 These are evidence weights, not a probability that the player is cheating.
 
-## Temporary block rule
+## Permanent block rule
 
-A permanent account block is applied only when all conditions are met:
-
-1. Trust score is 15 or lower.
-2. At least six non-coalesced evidence events exist in the previous seven days.
-3. Those events span at least two distinct categories.
-
-The login handshake checks the persisted block before authenticating the account. If an active player reaches the threshold during a match, the server disconnects that session; subsequent login attempts are refused permanently.
+- A player may continue playing while trust is above zero.
+- Every accepted server-side suspicion signal reduces trust; repeated signals in the same category are coalesced for 60 seconds to prevent tick-rate spam from instantly draining the score.
+- When trust reaches exactly zero, the account receives a permanent ban (`long.MaxValue` sentinel). There are no temporary bans and no additional event-count or category-count thresholds.
+- If trust reaches zero during a match, the server disconnects the active session immediately. The login handshake rejects the account on every later attempt.
 
 ## Important limitations
 
 - This is server-side scoring and enforcement, not a visible moderator dashboard.
 - Firebase ID-token verification and inventory ownership are separate work and are not activated by this feature.
 - No build or test execution is claimed until the server test project is run in a .NET 8 environment.
-- Review ban events and tune weights against real match telemetry before using permanent bans. This implementation uses a permanent block only after the high-confidence threshold and requires multiple independent categories to reduce false positives.
+- Review ban events and tune weights against real match telemetry before using permanent bans. A single low-weight observation cannot by itself reach zero; repeated independent server observations are needed. Wall-occluded shot alignment is treated as a low-weight signal because legitimate prefire can resemble an attempted wallbang.
