@@ -169,10 +169,7 @@ public sealed class NetServer
             Peer = peer,
             ConnectedAt = Now,
             LastPacketAt = Now,
-            WindowStart = Now,
-            // Built-in bots connect from loopback. They must not write their
-            // simulated stats into real accounts.
-            IsBot = peer.Address.Equals(IPAddress.Loopback)
+            WindowStart = Now
         };
         _sessions[peer] = session;
         Log($"peer connected {peer.Address}:{peer.Port} id={peer.Id}");
@@ -448,6 +445,11 @@ public sealed class NetServer
             Reject(session, "Bad token");
             return;
         }
+
+        // A loopback address is not proof of an internal bot: any local process
+        // can connect from 127.0.0.1. Bot status requires a random token
+        // registered by this server process before the bot connects.
+        session.IsBot = Bot.IsRegisteredToken(token);
 
         string tokenHash = NameRules.Sha256Hex(token);
         Profile profile = _db.GetOrCreateByToken(tokenHash);
