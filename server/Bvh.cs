@@ -109,7 +109,11 @@ public sealed class Bvh
     {
         distance = maxDistance;
         normal = Vector3.Zero;
-        if (_tris.Length == 0) return false;
+        // A map may consist entirely of primitive colliders (boxes/spheres/
+        // capsules) and contain no mesh triangles. Do not skip the shape pass
+        // in that case: doing so would let shots pass through every primitive
+        // wall even though movement collision correctly sees it.
+        if (_tris.Length == 0 && _shapes.Length == 0) return false;
 
         Vector3 inv = new(
             direction.X != 0 ? 1f / direction.X : float.PositiveInfinity,
