@@ -436,9 +436,16 @@ VALUES ($id, $hash, '', $now, $now)";
                     current.Transaction = tx;
                     current.CommandText = "SELECT trust_score, ban_until FROM anticheat_profiles WHERE account_id=$id";
                     current.Parameters.AddWithValue("$id", accountId);
-                    using SqliteDataReader reader = current.ExecuteReader();
-                    reader.Read();
-                    var status = (reader.GetInt32(0), reader.GetInt64(1), false);
+                    (int TrustScore, long BanUntil, bool Recorded) status;
+                    using (SqliteDataReader reader = current.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                        {
+                            tx.Commit();
+                            return (100, 0, false);
+                        }
+                        status = (reader.GetInt32(0), reader.GetInt64(1), false);
+                    }
                     tx.Commit();
                     return status;
                 }
