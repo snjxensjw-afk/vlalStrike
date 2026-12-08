@@ -82,6 +82,7 @@ internal static class Program
         Tests.Add(("ammo: empty mag reloads, trigger does nothing and spends nothing mid-reload", AmmoReloadCycle));
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
+        Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
@@ -2271,7 +2272,24 @@ internal sealed class TestClient : IDisposable
             }
             Thread.Sleep(10);
         }
-        throw new CheckException("no SJoinOk from the server");
+        throw new CheckException("no S
+    private static void FirebaseUidLinkIsUnique()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        Profile first = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-a-" + suffix));
+        Profile second = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-b-" + suffix));
+        string uid = "firebase-test-" + suffix;
+
+        Check(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "first account should link");
+        Check(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "same account link should be idempotent");
+        Check(!TestDb.TryLinkFirebaseUid(second.AccountId, uid), "UID must not link to a second account");
+        Profile? loaded = TestDb.GetByFirebaseUid(uid);
+        Check(loaded != null && loaded.AccountId == first.AccountId, "UID lookup must return the original account");
+        Check(!TestDb.TryLinkFirebaseUid("missing-account-" + suffix, "other-" + suffix),
+            "linking must not create an account");
+        Check(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
+    }
+JoinOk from the server");
     }
 
     private static float Time() => (float)Environment.TickCount64 / 1000f;
