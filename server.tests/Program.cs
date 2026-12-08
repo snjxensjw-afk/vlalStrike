@@ -145,7 +145,7 @@ internal static class Program
             TestDb.RecordAntiCheatSignal(profile.AccountId, category, 20, "independent test evidence");
         var status = TestDb.GetAntiCheatStatus(profile.AccountId);
         Check.Eq(0, status.TrustScore, "trust is clamped at zero");
-        Check.Eq(long.MaxValue, status.BanUntil, "multiple independent events trigger a permanent ban");
+        Check.Eq(long.MaxValue, status.BanUntil, "reaching zero trust triggers a permanent ban");
     }
 
     private static void InventoryOwnershipKeys()
