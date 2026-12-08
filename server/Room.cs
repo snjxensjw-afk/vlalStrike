@@ -1736,42 +1736,77 @@ public sealed class Room
 
     private void SendSnapshot(float now)
     {
-        NetDataWriter w = new();
-        w.Put(Protocol.SSnapshot);
-        w.Put(TickCount);
-        w.Put(now);
-        w.Put((byte)State);
-        w.Put((ushort)ScoreBlue);
-        w.Put((ushort)ScoreRed);
-        w.Put(MathF.Max(0f, RoundTimer));
-        w.Put((byte)Players.Count);
-
-        foreach (Player p in Players.Values)
+        // Position data is recipient-specific. Sending every enemy position to
+        // every client makes wallhacks trivial even when rendering is blocked.
+        foreach (Player viewer in Players.Values)
         {
-            byte flags = 0;
-            if (p.Alive) flags |= 1;
-            if (p.Zombie) flags |= 2;
-            if (p.Grounded) flags |= 4;
-            if (p.Crouch) flags |= 8;
-            if (p.ReloadEnd[SlotOf(p)] > now) flags |= 16;
+            List<Player> visible = new(Players.Count);
+            foreach (Player target in Players.Values)
+            {
+                if (target.Id == viewer.Id || IsFriendly(viewer, target) || CanSeePlayer(viewer, target))
+                    visible.Add(target);
+            }
 
-            w.Put((ushort)p.Id);
-            w.Put(flags);
-            w.Put((byte)p.Team);
-            w.Put(p.Position.X);
-            w.Put(p.Position.Y);
-            w.Put(p.Position.Z);
-            w.Put(p.Yaw);
-            w.Put(p.Pitch);
-            w.Put((ushort)Math.Clamp(p.Health, 0, 65535));
-            w.Put((byte)Math.Clamp(p.WeaponSlot, 0, 2));
-            w.Put((ushort)Math.Clamp(p.WeaponId, 0, 65535));
-            w.Put((ushort)Math.Clamp(p.WeaponSkinId, 0, 65535));
-            w.Put((ushort)Math.Min(p.Kills, 65535));
-            w.Put((ushort)Math.Min(p.Deaths, 65535));
+            NetDataWriter w = new();
+            w.Put(Protocol.SSnapshot);
+            w.Put(TickCount);
+            w.Put(now);
+            w.Put((byte)State);
+            w.Put((ushort)ScoreBlue);
+            w.Put((ushort)ScoreRed);
+            w.Put(MathF.Max(0f, RoundTimer));
+            w.Put((byte)visible.Count);
+
+            foreach (Player p in visible)
+            {
+                byte flags = 0;
+                if (p.Alive) flags |= 1;
+                if (p.Zombie) flags |= 2;
+                if (p.Grounded) flags |= 4;
+                if (p.Crouch) flags |= 8;
+                if (p.ReloadEnd[SlotOf(p)] > now) flags |= 16;
+
+                w.Put((ushort)p.Id);
+                w.Put(flags);
+                w.Put((byte)p.Team);
+                w.Put(p.Position.X);
+                w.Put(p.Position.Y);
+                w.Put(p.Position.Z);
+                w.Put(p.Yaw);
+                w.Put(p.Pitch);
+                w.Put((ushort)Math.Clamp(p.Health, 0, 65535));
+                w.Put((byte)Math.Clamp(p.WeaponSlot, 0, 2));
+                w.Put((ushort)Math.Clamp(p.WeaponId, 0, 65535));
+                w.Put((ushort)Math.Clamp(p.WeaponSkinId, 0, 65535));
+                w.Put((ushort)Math.Min(p.Kills, 65535));
+                w.Put((ushort)Math.Min(p.Deaths, 65535));
+            }
+
+            SendTo(viewer, w.CopyData(), DeliveryMethod.Unreliable);
         }
+    }
 
-        Broadcast(w.CopyData(), DeliveryMethod.Unreliable);
+    private bool IsFriendly(Player viewer, Player target)
+    {
+        return Mode == GameMode.Tdm
+            ? viewer.Team == target.Team
+            : viewer.Zombie == target.Zombie;
+    }
+
+    private bool CanSeePlayer(Player viewer, Player target)
+    {
+        if (!viewer.Alive || !target.Alive) return true;
+
+        // Test a ray between approximate upper-body points, not feet. A small
+        // endpoint margin avoids treating contact with the target as cover.
+        Vector3 origin = viewer.Position + new Vector3(0f, 1.35f, 0f);
+        Vector3 destination = target.Position + new Vector3(0f, 0.9f, 0f);
+        Vector3 delta = destination - origin;
+        float distance = delta.Length();
+        if (!float.IsFinite(distance) || distance <= 0.2f) return true;
+
+        float rayDistance = distance - 0.12f;
+        return !Map.Bvh.Raycast(origin, delta / distance, rayDistance, out _, out _);
     }
 
     /// <summary>Server-side view of a weapon, for in-process bots and for
