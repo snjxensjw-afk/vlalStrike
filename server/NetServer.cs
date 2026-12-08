@@ -48,6 +48,7 @@ public sealed class NetServer
     // Diagnostics (single-threaded, so plain counters are enough).
     public long LegacyInputDrops { get; private set; }
     public long LegacyPosPackets { get; private set; }
+    public long OversizedPacketsDropped { get; private set; }
 
     public NetServer(Config config, Dictionary<string, MapData> maps, Db db, MapRules rules)
     {
@@ -185,6 +186,14 @@ public sealed class NetServer
         {
             if (!_sessions.TryGetValue(peer, out Session? session)) return;
 
+            // LiteNetLib can reassemble fragmented messages. Reject an oversized
+            // payload before GetString/GetBytes can allocate from client data.
+            if (reader.AvailableBytes > Protocol.MaxClientPacketBytes)
+            {
+                OversizedPacketsDropped++;
+                return;
+            }
+
             float now = Now;
             session.LastPacketAt = now;
             if (now - session.WindowStart >= 1f)
@@ -309,6 +318,7 @@ public sealed class NetServer
     {
         try
         {
+            if (reader.AvailableBytes > Protocol.MaxDiscoveryPacketBytes) return;
             if (reader.GetString() != Protocol.DiscoveryRequest) return;
 
             NetDataWriter w = new();
