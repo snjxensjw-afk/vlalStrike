@@ -84,7 +84,12 @@ public sealed class NetServer
     {
         bool ok = _net.Start(_config.Port);
         if (ok)
+        {
             Log($"udp listening on 0.0.0.0:{_config.Port}");
+            Log("[security-warning] CHello still authenticates with the legacy client bearer token; Firebase ID-token verification is not active. Anti-cheat identity and permanent blocks therefore follow that legacy token, not a verified Firebase UID.");
+            if (!string.IsNullOrWhiteSpace(_config.FirebaseProjectId))
+                Log("[security-warning] FIREBASE_PROJECT_ID is configured but does not activate Firebase authentication until the client and CHello handshake are migrated.");
+        }
         return ok;
     }
 
