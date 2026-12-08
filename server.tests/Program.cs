@@ -909,7 +909,7 @@ internal static class Program
 
     private static void IdleTimeoutDisconnectsIdleLobbySessions()
     {
-        (NetServer server, int port) = StartBareServer("idle-lobby");
+        (NetServer server, int port) = StartBareServer("idle-lobby", 5f);
         using TestClient unauthenticated = new(port, server, "idleNoHello");
         using TestClient lobby = new(port, server, "idleLobby");
         try
@@ -1149,7 +1149,7 @@ internal static class Program
 
     // ------------------------------------------------------- protocol v7 wire
 
-    private static (NetServer Server, int Port) StartBareServer(string tag)
+    private static (NetServer Server, int Port) StartBareServer(string tag, float idleTimeout = 60f)
     {
         Dictionary<string, MapData> maps = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -1161,7 +1161,7 @@ internal static class Program
         Config config = new()
         {
             Port = port,
-            IdleTimeout = 60f,
+            IdleTimeout = idleTimeout,
             BotsEnabled = false,
             TickRate = 30
         };
