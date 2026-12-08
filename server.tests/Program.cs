@@ -2107,66 +2107,7 @@ internal sealed class LoopbackPeer : IDisposable
     }
 
     private static float Time() => (float)Environment.TickCount64 / 1000f;
-}
 
-/// <summary>Single-player TDM room with a controllable clock.</summary>
-internal sealed class Arena : IDisposable
-{
-    private readonly LoopbackPeer _net;
-    public readonly Room Room;
-    public readonly Player P;
-    public float Now = 100f;
-    public LoopbackPeer Net => _net;
-
-    public Arena(GameMode mode = GameMode.Tdm) : this(mode, Program.TestMap)
-    {
-    }
-
-    /// <summary>Arena on a purpose-built map (flat floor, two spawns).</summary>
-    public Arena(GameMode mode, MapData map)
-    {
-        _net = new LoopbackPeer();
-        Room = new Room(1, "test", "", mode, map, 16, 0f, Program.TestDb,
-            new[] { map });
-        P = new Player { Id = 1, Peer = _net.Peer, Name = "tester" };
-        // Direct Room harness: no NetServer, no CInput queue. A queue left by
-        // an earlier wire test must not turn this session into a v7 one.
-        PlayerInputs.Remove(P.Id);
-        Room.AddPlayer(P, Now); // starts the TDM round and respawns
-        _net.Pump();
-    }
-
-    /// <summary>Second body so Zombie mode actually starts a round.</summary>
-    public Player AddDummy(int id)
-    {
-        Player p = new() { Id = id, Peer = _net.Peer, Name = "dummy" + id };
-        PlayerInputs.Remove(p.Id);
-        Room.AddPlayer(p, Now);
-        _net.Pump();
-        return p;
-    }
-
-    public void Step(float seconds, float dt = 0f)
-    {
-        Now += seconds;
-        Room.Tick(Now, dt);
-        _net.Pump();
-    }
-
-    /// <summary>Hold the trigger like a real client: buttons arrive every tick.</summary>
-    public void HoldFire(float seconds, float step)
-    {
-        int ticks = Math.Max(1, (int)MathF.Ceiling(seconds / step));
-        for (int i = 0; i < ticks; i++)
-        {
-            P.Buttons |= Protocol.BtnFire;
-            Now += step;
-            Room.Tick(Now, 0f);
-            _net.Pump();
-        }
-    }
-
-    public void Dispose() => _net.Dispose();
     private static void FirebaseUidLinkIsUnique()
     {
         string suffix = Guid.NewGuid().ToString("N");
@@ -2290,6 +2231,67 @@ internal sealed class Arena : IDisposable
         Check.True(!map.Raycast(Vector3.Zero, Vector3.UnitX, 20f, out _, out _),
             "ray that misses the primitive must remain unobstructed");
     }
+
+}
+
+/// <summary>Single-player TDM room with a controllable clock.</summary>
+internal sealed class Arena : IDisposable
+{
+    private readonly LoopbackPeer _net;
+    public readonly Room Room;
+    public readonly Player P;
+    public float Now = 100f;
+    public LoopbackPeer Net => _net;
+
+    public Arena(GameMode mode = GameMode.Tdm) : this(mode, Program.TestMap)
+    {
+    }
+
+    /// <summary>Arena on a purpose-built map (flat floor, two spawns).</summary>
+    public Arena(GameMode mode, MapData map)
+    {
+        _net = new LoopbackPeer();
+        Room = new Room(1, "test", "", mode, map, 16, 0f, Program.TestDb,
+            new[] { map });
+        P = new Player { Id = 1, Peer = _net.Peer, Name = "tester" };
+        // Direct Room harness: no NetServer, no CInput queue. A queue left by
+        // an earlier wire test must not turn this session into a v7 one.
+        PlayerInputs.Remove(P.Id);
+        Room.AddPlayer(P, Now); // starts the TDM round and respawns
+        _net.Pump();
+    }
+
+    /// <summary>Second body so Zombie mode actually starts a round.</summary>
+    public Player AddDummy(int id)
+    {
+        Player p = new() { Id = id, Peer = _net.Peer, Name = "dummy" + id };
+        PlayerInputs.Remove(p.Id);
+        Room.AddPlayer(p, Now);
+        _net.Pump();
+        return p;
+    }
+
+    public void Step(float seconds, float dt = 0f)
+    {
+        Now += seconds;
+        Room.Tick(Now, dt);
+        _net.Pump();
+    }
+
+    /// <summary>Hold the trigger like a real client: buttons arrive every tick.</summary>
+    public void HoldFire(float seconds, float step)
+    {
+        int ticks = Math.Max(1, (int)MathF.Ceiling(seconds / step));
+        for (int i = 0; i < ticks; i++)
+        {
+            P.Buttons |= Protocol.BtnFire;
+            Now += step;
+            Room.Tick(Now, 0f);
+            _net.Pump();
+        }
+    }
+
+    public void Dispose() => _net.Dispose();
 
 }
 
