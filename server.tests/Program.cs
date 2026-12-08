@@ -86,6 +86,7 @@ internal static class Program
         Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: unified block policy recognizes permanent and legacy active bans", AntiCheatUnifiedBlockPolicy));
         Tests.Add(("anti-cheat: permanent account block notifies host for every active session", AntiCheatBlocksAllAccountSessionsSignal));
+        Tests.Add(("anti-cheat: permanent account block disconnects two live sessions for the same account", PermanentBanDisconnectsAllLiveSessions));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
         Tests.Add(("anti-cheat: wall-shot trust evidence requires repeated shots at the same enemy", OccludedShotEvidenceNeedsRepeatedTargetShots));
         Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
@@ -2044,6 +2045,55 @@ internal static class Program
         Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
     }
 
+
+    private static void PermanentBanDisconnectsAllLiveSessions()
+    {
+        (NetServer server, int port) = StartBareServer("multi-session-permanent-ban");
+        using TestClient first = new(port, server, "same-account-session");
+        using TestClient second = new(port, server, "same-account-session");
+        try
+        {
+            first.WaitConnected();
+            second.WaitConnected();
+            first.Hello();
+            second.Hello();
+            first.SetName();
+            second.SetName();
+            (int roomId, _) = first.CreateRoom();
+            second.Join(roomId);
+            first.PumpFor(0.1f);
+            second.PumpFor(0.1f);
+
+            Room room = server.Rooms.Get(roomId) ?? throw new CheckException("test room missing");
+            Check.Eq(2, room.Players.Count, "both sessions are in the same room");
+            Player player = room.Players.Values.First();
+            Check.True(room.Players.Values.All(p => p.AccountId == player.AccountId),
+                "both sessions resolve to the same server account");
+
+            Db db = (Db)(typeof(NetServer).GetField("_db",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(server)
+                ?? throw new CheckException("NetServer DB field missing"));
+            db.RecordAntiCheatSignal(player.AccountId, "seed_session_a", 25, "test seed");
+            db.RecordAntiCheatSignal(player.AccountId, "seed_session_b", 25, "test seed");
+            db.RecordAntiCheatSignal(player.AccountId, "seed_session_c", 25, "test seed");
+
+            AntiCheatSystem antiCheat = (AntiCheatSystem)(typeof(NetServer).GetField("_antiCheat",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(server)
+                ?? throw new CheckException("NetServer anti-cheat coordinator missing"));
+            antiCheat.Report(player, "final_session_signal", 25, "integration test reaches zero trust");
+
+            first.PumpFor(0.25f);
+            second.PumpFor(0.25f);
+            Check.True(first.WasDisconnected, "first live session is disconnected");
+            Check.True(second.WasDisconnected, "second live session for the same account is disconnected");
+        }
+        finally
+        {
+            first.Stop();
+            second.Stop();
+            server.Stop();
+        }
+    }
 
     private static void AntiCheatBlocksAllAccountSessionsSignal()
     {
