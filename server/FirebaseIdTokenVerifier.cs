@@ -183,8 +183,8 @@ public sealed class FirebaseIdTokenVerifier
             if (next.Count == 0)
                 throw new HttpRequestException("No usable Firebase signing certificates were returned.");
 
-            foreach (X509Certificate2 old in _certificates.Values)
-                old.Dispose();
+            // Existing dictionaries may still be in use by concurrent token checks.
+            // Keep the small previous certificate set alive until process exit.
             _certificates = next;
 
             TimeSpan maxAge = TimeSpan.FromHours(1);
