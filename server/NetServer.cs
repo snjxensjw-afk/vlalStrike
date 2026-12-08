@@ -269,6 +269,9 @@ public sealed class NetServer
         switch (type)
         {
             case Protocol.CRoomList:    limit = 4;  window = 2f; break;
+            case Protocol.CLeaveRoom:   limit = 3;  window = 5f; break;
+            case Protocol.CSelectWeapon:limit = 8;  window = 2f; break;
+            case Protocol.CTeam:        limit = 3;  window = 5f; break;
             case Protocol.CCreateRoom:  limit = 2;  window = 10f; break;
             case Protocol.CJoinRoom:    limit = 5;  window = 5f; break;
             case Protocol.CChat:        limit = 6;  window = 3f; break;
