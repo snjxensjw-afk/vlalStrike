@@ -94,6 +94,7 @@ internal static class Program
         Tests.Add(("shotgun: one trigger pull fires every pellet and each pellet does zone damage", ShotgunPelletsDamage));
         Tests.Add(("damage: the server damage boundary rejects friendly fire", FriendlyFireRejected));
         Tests.Add(("hitreg: the closest enemy is selected independent of candidate order", ClosestRayTargetWins));
+        Tests.Add(("damage: repeated hits after death cannot duplicate kill rewards", RepeatedDamageAfterDeathCannotDuplicateKillRewards));
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
@@ -634,6 +635,35 @@ internal static class Program
     /// shell. The target is put right in front of the muzzle so every pellet
     /// hits the body.
     /// </summary>
+    private static void RepeatedDamageAfterDeathCannotDuplicateKillRewards()
+    {
+        using Arena a = new(GameMode.Tdm, MovementTests.Builder.Flat());
+        Player killer = a.P;
+        Player victim = a.AddDummy(2);
+        Check.True(killer.Team != victim.Team, "victim is an enemy");
+        victim.SpawnProtect = 0f;
+        victim.Health = 25;
+        victim.MaxHealth = 100;
+
+        MethodInfo damage = typeof(Room).GetMethod("Damage", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new Exception("Room.Damage method not found");
+        object?[] args = { victim, killer, 40, false, victim.Position, a.Now };
+        damage.Invoke(a.Room, args);
+        int killsAfterFirstHit = killer.Kills;
+        long moneyAfterFirstHit = killer.PendingMoney;
+        long xpAfterFirstHit = killer.PendingXp;
+        int deathsAfterFirstHit = victim.Deaths;
+
+        damage.Invoke(a.Room, args);
+
+        Check.True(!victim.Alive, "first valid lethal hit leaves victim dead");
+        Check.Eq(1, deathsAfterFirstHit, "victim death is counted once");
+        Check.Eq(killsAfterFirstHit, killer.Kills, "later damage cannot award another kill");
+        Check.Eq(moneyAfterFirstHit, killer.PendingMoney, "later damage cannot duplicate money rewards");
+        Check.Eq(xpAfterFirstHit, killer.PendingXp, "later damage cannot duplicate XP rewards");
+        Check.Eq(1, victim.Deaths, "victim death counter remains one");
+    }
+
     private static void ClosestRayTargetWins()
     {
         Vector3 origin = new(0f, 1f, 0f);
