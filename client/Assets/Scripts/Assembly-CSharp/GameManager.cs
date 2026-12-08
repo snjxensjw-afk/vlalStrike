@@ -79,6 +79,10 @@ public class GameManager : Photon.MonoBehaviour
 
 	private void Start()
 	{
+		if (DeviceIntegrityGuard.IsBlocked)
+		{
+			return;
+		}
 		Debug.Log("[GameManager] start offline=" + PhotonNetwork.offlineMode + " room=" + ((PhotonNetwork.room == null) ? "null" : PhotonNetwork.room.name));
 		vp_Timer.In(1f, UpdatePing, -1, 5f);
 		vp_Timer.In(10f, SendTime, -1, 10f);
