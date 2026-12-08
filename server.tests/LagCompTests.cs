@@ -21,6 +21,7 @@ internal static class LagCompTests
         Program.AddTest(("hitreg: at 100 ms a shot at the body on screen hits, the live body misses", ShotHitsRewoundBody));
         Program.AddTest(("hitreg: history rewinds to the right moment and never past its ends", HistoryWindow));
         Program.AddTest(("hitreg: a respawn or teleport wipes the history, a rewound body cannot be hit at the old spot", HistoryResetsOnTeleport));
+        Program.AddTest(("hitreg: server respawn clears the previous life rewind history", HistoryClearedOnRespawn));
         Program.AddTest(("hitreg: the rewind window is the client render delay plus the measured trip", RewindWindow));
     }
 
@@ -129,6 +130,19 @@ internal static class LagCompTests
         // Respawn goes through the same guard: a backwards clock also resets.
         h.Record(9f, new Vector3(-5f, 0f, 0f), true);
         Check.Eq(1, h.Count, "history restarts when time jumps backwards");
+    }
+
+    private static void HistoryClearedOnRespawn()
+    {
+        using Arena a = new(GameMode.Tdm, MovementTests.Builder.Flat());
+        Player p = a.P;
+        p.History.Record(a.Now - 0.2f, new Vector3(12f, 0f, 12f), true);
+        p.History.Record(a.Now - 0.1f, new Vector3(13f, 0f, 12f), true);
+        Check.Eq(2, p.History.Count, "precondition: previous life has rewind samples");
+
+        a.Room.Respawn(p, a.Now + 0.01f);
+
+        Check.Eq(0, p.History.Count, "respawn must discard every sample from the previous life");
     }
 
     private static void RewindWindow()
