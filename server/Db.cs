@@ -397,8 +397,7 @@ VALUES ($id, $hash, '', $now, $now)";
     /// <summary>
     /// Persists one server-observed anti-cheat signal. Repeated signals of the
     /// same category are coalesced for 60 seconds to avoid tick-rate scoring.
-    /// A temporary ban requires both a low trust score and multiple independent
-    /// signal categories in the last seven days.
+    /// A permanent ban is applied only when the trust score reaches zero.
     /// </summary>
     public (int TrustScore, long BanUntil, bool Recorded) RecordAntiCheatSignal(
         string accountId, string category, int points, string details)
