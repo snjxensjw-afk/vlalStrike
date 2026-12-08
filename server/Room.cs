@@ -1795,7 +1795,7 @@ public sealed class Room
 
     private bool CanSeePlayer(Player viewer, Player target)
     {
-        if (!viewer.Alive || !target.Alive) return true;
+        if (!viewer.Alive || !target.Alive) return false;
 
         // Test a ray between approximate upper-body points, not feet. A small
         // endpoint margin avoids treating contact with the target as cover.
