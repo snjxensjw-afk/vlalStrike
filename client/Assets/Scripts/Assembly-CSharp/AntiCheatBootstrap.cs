@@ -71,6 +71,27 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
             Debug.LogError("[AntiCheat] obscured-value monitor failed to start: " + exception.GetType().Name);
         }
 
+        // Start the ACTk physics / raycast wall-hack probes. The optional
+        // wireframe probe requires the ACTk shader to be included in Graphics;
+        // it is absent from this project, so disable only that sub-check.
+        try
+        {
+            WallHackDetector.StartDetection(OnWallHackDetected, Vector3.zero, 3);
+            if (WallHackDetector.Instance != null)
+            {
+                WallHackDetector.Instance.CheckWireframe = false;
+                WallHackDetector.Instance.CheckRigidbody = true;
+                WallHackDetector.Instance.CheckController = true;
+                WallHackDetector.Instance.CheckRaycast = true;
+                DontDestroyOnLoad(WallHackDetector.Instance.gameObject);
+            }
+            Debug.Log("[AntiCheat] physics/raycast wall-hack probes started (wireframe probe disabled: shader missing)");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError("[AntiCheat] wall-hack probes failed to start: " + exception.GetType().Name);
+        }
+
         // InjectionDetector is intentionally not started here: this repository
         // has no Resources/fndid allow-list asset. ACTk treats a missing
         // signature asset as a tampered build and would reject clean clients.
@@ -86,6 +107,11 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
     private static void OnObscuredValueTampered()
     {
         ReportDetection("ACTk protected value tampering");
+    }
+
+    private static void OnWallHackDetected()
+    {
+        ReportDetection("physics/raycast integrity violation");
     }
 
     private static void OnCryptoValueTampered()
