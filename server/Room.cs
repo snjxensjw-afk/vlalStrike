@@ -239,7 +239,7 @@ public sealed class Room
     private readonly List<Player> _pendingFire = new(64);
 
     public Room(int id, string name, string password, GameMode mode, MapData map, int maxPlayers,
-        float now, Db db, IReadOnlyList<MapData> rotation)
+        float now, Db db, IReadOnlyList<MapData> rotation, AntiCheatSystem? antiCheat = null)
     {
         Id = id;
         Name = name;
@@ -253,7 +253,7 @@ public sealed class Room
         _rng = new Random(id * 7919 + Environment.TickCount);
         State = RoundState.Waiting;
         _db = db;
-        _antiCheat = new AntiCheatSystem(db);
+        _antiCheat = antiCheat ?? new AntiCheatSystem(db);
         _rotation = rotation;
     }
 
