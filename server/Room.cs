@@ -116,6 +116,13 @@ public sealed class Player
     public float LastStuckCheck;
     public int StuckChecks;
 
+    // Server-side movement diagnostics. These counters never punish a player
+    // by themselves; they make unusual physics corrections observable.
+    public long MovementSpeedClampCount;
+    public long MovementDepenetrationCount;
+    public long InvalidMovementResetCount;
+    public float LastMovementAnomalyAt;
+
     public bool IsZombieNow => Zombie;
 }
 
@@ -914,6 +921,16 @@ public sealed class Room
         float horizontal = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z);
         if (horizontal > MaxHorizontal)
         {
+            // This should be unreachable with the shared server motor. Keep a
+            // counter for diagnostics rather than treating one event as proof
+            // of cheating (map transitions and physics edge cases can occur).
+            p.MovementSpeedClampCount++;
+            p.LastMovementAnomalyAt = now;
+            if (Verbose && now - p.LastPosLog > 0.5f)
+            {
+                p.LastPosLog = now;
+                Console.WriteLine($"[movement-audit] speed-clamp {p.Name}#{p.Id} speed={horizontal:F2} count={p.MovementSpeedClampCount}");
+            }
             float scale = MaxHorizontal / horizontal;
             p.Velocity.X *= scale;
             p.Velocity.Z *= scale;
@@ -926,8 +943,19 @@ public sealed class Room
         Vector3 fixedPos = p.Position;
         Vector3 fixedVelocity = Vector3.Zero;
         Collision.Resolve(Map, ref fixedPos, ref fixedVelocity, p.Cache, cfg.Radius, cfg.Height);
-        if ((fixedPos - p.Position).LengthSquared() > 1e-6f)
+        float depenetrationSquared = (fixedPos - p.Position).LengthSquared();
+        if (depenetrationSquared > 1e-6f)
         {
+            if (depenetrationSquared > 0.0625f) // correction larger than 25 cm
+            {
+                p.MovementDepenetrationCount++;
+                p.LastMovementAnomalyAt = now;
+                if (Verbose && now - p.LastPosLog > 0.5f)
+                {
+                    p.LastPosLog = now;
+                    Console.WriteLine($"[movement-audit] depenetration {p.Name}#{p.Id} distance={MathF.Sqrt(depenetrationSquared):F2} count={p.MovementDepenetrationCount}");
+                }
+            }
             p.Position = fixedPos;
             p.Motor.Position = fixedPos;
             if (Verbose && now - p.LastPosLog > 0.5f)
@@ -940,6 +968,10 @@ public sealed class Room
         if (!float.IsFinite(p.Position.X) || !float.IsFinite(p.Position.Y) || !float.IsFinite(p.Position.Z) ||
             !float.IsFinite(p.Velocity.X) || !float.IsFinite(p.Velocity.Y) || !float.IsFinite(p.Velocity.Z))
         {
+            p.InvalidMovementResetCount++;
+            p.LastMovementAnomalyAt = now;
+            if (Verbose)
+                Console.WriteLine($"[movement-audit] invalid-state-reset {p.Name}#{p.Id} count={p.InvalidMovementResetCount}");
             Vector3 safe;
             float safeYaw;
             if (TryFindSpawn(p.Team, p.Cache, out safe, out safeYaw, p)) p.Position = safe;
