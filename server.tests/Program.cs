@@ -84,6 +84,7 @@ internal static class Program
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
         Tests.Add(("anti-cheat: aim snaps are rate-limited with correct yaw wraparound", AimRotationRateLimited));
+        Tests.Add(("anti-cheat: shots collide with primitive-only map geometry", PrimitiveOnlyMapBlocksShots));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
@@ -2152,6 +2153,30 @@ internal sealed class Arena : IDisposable
         Check.True(!clamped, "small reverse turn across 0 degrees must remain valid");
         Check.Near(350f, yaw, 0.001f, "reverse wrapped yaw result");
     }
+    private static void PrimitiveOnlyMapBlocksShots()
+    {
+        Shape wall = new()
+        {
+            Type = ShapeType.Sphere,
+            IsStatic = true,
+            Matrix = Matrix4x4.Identity,
+            Inverse = Matrix4x4.Identity,
+            Center = new Vector3(0f, 0f, 5f),
+            Radius = 1f,
+            MaxScale = 1f,
+            Min = new Vector3(-1f, -1f, 4f),
+            Max = new Vector3(1f, 1f, 6f),
+            Path = "test/primitive-wall"
+        };
+
+        Bvh map = new(Array.Empty<Tri>(), new[] { wall });
+        Check.True(map.Raycast(Vector3.Zero, Vector3.UnitZ, 20f, out float distance, out _),
+            "primitive-only map must still block a shot ray");
+        Check.Near(4f, distance, 0.001f, "shot must stop at the primitive wall surface");
+        Check.True(!map.Raycast(Vector3.Zero, Vector3.UnitX, 20f, out _, out _),
+            "ray that misses the primitive must remain unobstructed");
+    }
+
 }
 
 /// <summary>Real LiteNetLib client speaking the wire protocol to NetServer.</summary>
