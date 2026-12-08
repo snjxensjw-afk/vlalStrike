@@ -1175,6 +1175,11 @@ public sealed class Room
 
     private void TryFire(Player p, float now)
     {
+        // The warm-up/infestation countdown is not a live combat phase.
+        // Inputs may still arrive there, but they must not consume ammo,
+        // damage players or broadcast shot events until the round is live.
+        if (State != RoundState.PlayRound) return;
+
         // Strict order: nothing below may spend ammo or broadcast a shot
         // before every gate has passed. No ammo, no EShot.
         if (!p.Alive) return;
