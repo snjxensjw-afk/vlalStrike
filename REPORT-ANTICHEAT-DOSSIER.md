@@ -16,7 +16,7 @@
 | Movement speed clamp | 5 | Server motor velocity exceeded its defensive ceiling |
 | Large collision depenetration | 1 | Low weight because map/collision edge cases can be legitimate |
 | Non-finite movement state reset | 12 | Stronger server-state anomaly; server resets the state |
-| Shot ray aligned with an enemy behind a wall | 0 | Telemetry only; prefiring is legitimate and is not proof |
+| Repeated blocked shots aligned with the same rewound enemy (4 shots within 12 seconds) | 1 | A single prefire, short burst, or target switch is telemetry only |
 
 These are evidence weights, not a probability that the player is cheating.
 
