@@ -13,8 +13,9 @@ or live-match checks have evidence.
 - [x] Login and active-session enforcement use the same ban policy.
 - [x] New permanent bans occur only when trust reaches exactly zero.
 - [x] Repeated events are coalesced without skipping an already-active ban check.
-- [ ] Compile and execute the full regression suite in CI; workflow added, first
-      run not yet observed.
+- [x] Compile and execute the server regression suite in GitHub Actions:
+      .NET 8 build succeeded and all 83 tests passed on commit
+      `a305ded8ffabca9c2bae58bb74465e82a06d21d6`.
 - [ ] Validate the complete system in a real match with normal and adversarial
       clients; no false-positive-free claim before this is done.
 
@@ -103,8 +104,9 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 
 - [ ] Audit each penalty weight against evidence strength and false-positive risk.
 - [ ] Ensure duplicate coalescing cannot hide an already-issued permanent ban.
-- [ ] Test simultaneous sessions for the same account and disconnect all of them
-      once the account becomes permanently blocked.
+- [x] The coordinator raises an account-block event and NetServer disconnects
+      every active session with that account ID; the event path is regression-tested.
+- [ ] Add a full multi-client network integration test for simultaneous sessions.
 - [ ] Ensure every future login checks the same permanent block.
 - [ ] Verify no temporary ban is created by new code.
 - [ ] Keep internal dossier private and bounded against storage/log flooding.
@@ -112,7 +114,8 @@ shared reporting, trust score 0..100, permanent ban at exactly zero.
 ### 8. Build, CI, and release evidence
 - [x] Add .NET 8 CI workflow to build the server and execute the custom
       regression runner on pushes to this branch and pull requests to main.
-- [ ] Observe a successful CI run and fix all compile/test failures.
+- [x] Observe a successful CI run: build succeeded and 83/83 server tests passed
+      on commit `a305ded8ffabca9c2bae58bb74465e82a06d21d6`.
 - [ ] Add client-side Unity build validation where the environment permits.
 - [ ] Run server load/fuzz tests and record resource ceilings.
 - [ ] Run end-to-end matches on physical Android devices.
@@ -131,3 +134,30 @@ A section can be marked complete only after:
 No anti-cheat can guarantee that no cheat will ever pass. The goal is to make
 server-trusted outcomes authoritative, detect abuse with evidence, and keep
 legitimate players safe from erroneous permanent bans.
+
+## Known release blockers (do not mark complete without these)
+
+- The live `CHello` handshake still authenticates with a persistent random
+  bearer token stored by the client. A user who can replace that token can
+  appear as a new legacy account, so the current permanent-ban identity is not
+  strongly bound to a verified person/account.
+- `FirebaseIdTokenVerifier` and the nullable `accounts.firebase_uid` link
+  exist, but the verifier is not called by `NetServer`; setting
+  `FIREBASE_PROJECT_ID` alone does not enable it. The server now logs this
+  explicitly at startup.
+- The current client-side `FirebaseToken` helper creates a legacy HS256 token
+  using a signing secret embedded in the client. That is not a Firebase Auth
+  RS256 ID token and must not be accepted as proof of identity by the server.
+  Replacing it safely requires a real Firebase Auth client flow and a
+  migration plan approved by the Firebase project owner.
+- `RequireOwnedLoadout` remains disabled by default. The server-side ownership
+  checks are present, but the existing Firebase weapon/upgrade/skin records
+  have not been migrated into the server inventory. Enabling the flag before
+  migration would reject legitimate players.
+- Android root/emulator checks are local heuristics only. Play Integrity /
+  Firebase App Check has not been installed, configured, or enforced by the
+  server; release signing and Firebase project linkage are still required.
+- The CI workflow currently validates only the .NET server/test project. It
+  does not build the Unity Android client or test a Telegram-distributed APK.
+- A successful automated suite is not a substitute for live matches on real
+  Android devices, latency testing, packet fuzzing, and false-positive review.
