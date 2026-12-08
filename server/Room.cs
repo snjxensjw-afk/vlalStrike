@@ -1359,8 +1359,11 @@ public sealed class Room
 
     private void Damage(Player target, Player? attacker, int amount, bool headshot, Vector3 point, float now)
     {
-        if (!target.Alive) return;
+        // Keep the final damage boundary defensive even if a future weapon or
+        // damage path bypasses the normal candidate filtering in TryFire.
+        if (!target.Alive || amount <= 0) return;
         if (target.SpawnProtect > now) return;
+        if (attacker != null && (attacker.Id == target.Id || IsFriendly(attacker, target))) return;
 
         target.Health -= amount;
 
