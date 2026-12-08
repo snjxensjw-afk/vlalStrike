@@ -208,6 +208,7 @@ public sealed class Room
 
     private readonly Random _rng;
     private readonly Db _db;
+    private readonly AntiCheatSystem _antiCheat;
     private readonly IReadOnlyList<MapData> _rotation;
     private bool _matchOver;
     private float _rotationUntil;
@@ -252,6 +253,7 @@ public sealed class Room
         _rng = new Random(id * 7919 + Environment.TickCount);
         State = RoundState.Waiting;
         _db = db;
+        _antiCheat = new AntiCheatSystem(db);
         _rotation = rotation;
     }
 
@@ -939,21 +941,7 @@ public sealed class Room
 
     private void RecordSuspicion(Player p, string category, int points, string details, float now)
     {
-        if (p.IsBot || string.IsNullOrEmpty(p.AccountId)) return;
-        var status = _db.RecordAntiCheatSignal(p.AccountId, category, points, details);
-        if (!status.Recorded) return;
-        Console.WriteLine($"[anticheat-dossier] {p.Name}#{p.Id} category={category} score={status.TrustScore} details={details}");
-        if (status.BanUntil == long.MaxValue)
-        {
-            Console.WriteLine($"[anticheat-ban] permanent account block account={p.AccountId}");
-            p.Peer.Disconnect();
-        }
-        else if (status.BanUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-        {
-            // Compatibility for a legacy temporary ban written by an older build.
-            Console.WriteLine($"[anticheat-ban] legacy account block until={status.BanUntil} account={p.AccountId}");
-            p.Peer.Disconnect();
-        }
+        _antiCheat.Report(p, category, points, details);
     }
 
     private void ApplyMovement(Player p, float now, float dt)
