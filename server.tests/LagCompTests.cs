@@ -19,6 +19,7 @@ internal static class LagCompTests
     public static void Register()
     {
         Program.AddTest(("hitreg: at 100 ms a shot at the body on screen hits, the live body misses", ShotHitsRewoundBody));
+        Program.AddTest(("hitreg: map geometry blocks a rewound target behind a solid wall", WorldGeometryBlocksRewoundHit));
         Program.AddTest(("hitreg: history rewinds to the right moment and never past its ends", HistoryWindow));
         Program.AddTest(("hitreg: a respawn or teleport wipes the history, a rewound body cannot be hit at the old spot", HistoryResetsOnTeleport));
         Program.AddTest(("hitreg: server respawn clears the previous life rewind history", HistoryClearedOnRespawn));
@@ -40,6 +41,12 @@ internal static class LagCompTests
 
         int live = FireAtSeenBody(rewind: 0f);
         Check.True(live == 0, $"aiming at the screen position without rewind misses (damage {live})");
+    }
+
+    private static void WorldGeometryBlocksRewoundHit()
+    {
+        int damage = FireAtSeenBody(rewind: 0.2f, behindWall: true);
+        Check.Eq(0, damage, "a solid map wall blocks damage even when lag compensation rewinds the target");
     }
 
     /// <summary>Body damage of the primary the arena loadout gives the shooter.</summary>
@@ -64,7 +71,7 @@ internal static class LagCompTests
 
         // The body the client draws: the target stood still for 300 ms, then
         // ran 1.6 m to the side in the last 200 ms (8 m/s of visible movement).
-        Vector3 seen = new(0f, 0.02f, 4f);
+        Vector3 seen = new(0f, 0.02f, behindWall ? 8f : 4f);
         Vector3 live = seen + new Vector3(1.6f, 0f, 0f);
         target.History.Clear();
         for (int step = 6; step >= 1; step--)
