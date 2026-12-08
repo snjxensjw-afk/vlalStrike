@@ -1924,12 +1924,6 @@ public sealed class Room
         }
     }
 
-    private bool IsFriendly(Player viewer, Player target)
-    {
-        return Mode == GameMode.Tdm
-            ? viewer.Team == target.Team
-            : viewer.Zombie == target.Zombie;
-    }
 
     private bool CanSeePlayer(Player viewer, Player target)
     {
