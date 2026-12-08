@@ -707,6 +707,10 @@ public sealed class Room
 
     public void Respawn(Player p, float now)
     {
+        // A new life must not inherit rewind samples from the previous life.
+        // Otherwise a shot during the first tick after respawn could hit the
+        // old body position even though the player has already moved/spawned.
+        p.History.Clear();
         // Кадры, накопленные до смерти, не должны проигрываться после спавна.
         PlayerInputs.Find(p.Id)?.Clear();
         p.Alive = true;
@@ -1071,6 +1075,8 @@ public sealed class Room
 
     private void ApplyTeleport(Player p, TeleportTrigger trigger, float now)
     {
+        // Rewind samples from before the teleport belong to the old location.
+        p.History.Clear();
         // Кадры, накопленные до телепорта, относятся к старой точке.
         PlayerInputs.Find(p.Id)?.Clear();
         p.Position = trigger.To;
