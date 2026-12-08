@@ -119,29 +119,14 @@ public sealed class MapRules
             Console.WriteLine($"map whitelist: skipped {skippedTdm} tdm and {skippedZombie} zombie maps that are not available");
         }
 
-        // Last resort: the whitelist named maps that are all missing. Bots must
-        // still be able to open rooms, so fall back to whatever loaded.
-        if (tdm.Count == 0) tdm = Available(maps, zombie: false);
-        if (zombie.Count == 0) zombie = Available(maps, zombie: true);
-        if (tdm.Count == 0 && zombie.Count == 0)
-            Console.WriteLine("map whitelist: no loaded map matches any mode");
+        // Fail closed: if a mode has no loaded map from its explicit whitelist,
+        // keep that mode unavailable instead of silently allowing arbitrary maps.
+        if (tdm.Count == 0)
+            Console.WriteLine("map whitelist: TDM disabled because no whitelisted TDM map is loaded");
+        if (zombie.Count == 0)
+            Console.WriteLine("map whitelist: Zombie disabled because no whitelisted Zombie map is loaded");
 
         return new MapRules(tdm, zombie);
-    }
-
-    private static List<string> Available(Dictionary<string, MapData> maps, bool zombie)
-    {
-        List<string> names = new();
-        HashSet<MapData> seen = new();
-        foreach (MapData map in maps.Values)
-        {
-            if (!seen.Add(map)) continue;
-            if (map.IsZombie != zombie) continue;
-            names.Add(map.Name);
-        }
-        if (names.Count > 0)
-            Console.WriteLine($"map whitelist: using all {names.Count} available {(zombie ? "zombie" : "tdm")} maps");
-        return names;
     }
 
     public bool Allows(GameMode mode, string mapName)
