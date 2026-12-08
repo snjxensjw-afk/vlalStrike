@@ -27,6 +27,7 @@ public static class DeviceIntegrityGuard
         if (TryFindUnsafeEnvironment(out reason))
         {
             blocked = true;
+            Time.timeScale = 0f;
             Debug.LogError("[DeviceIntegrity] Startup blocked: " + reason);
 
             try
