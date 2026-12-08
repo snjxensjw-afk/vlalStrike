@@ -63,6 +63,10 @@ public class GameManager : Photon.MonoBehaviour
 
 	private void Awake()
 	{
+		if (DeviceIntegrityGuard.IsBlocked)
+		{
+			return;
+		}
 		instance = this;
 		Debug.Log("[GameManager] awake offline=" + PhotonNetwork.offlineMode + " inRoom=" + PhotonNetwork.inRoom + " room=" + ((PhotonNetwork.room == null) ? "null" : PhotonNetwork.room.name) + " scene=" + Application.loadedLevelName);
 		if (!PhotonNetwork.offlineMode && !PhotonNetwork.inRoom)
