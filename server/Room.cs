@@ -436,6 +436,11 @@ public sealed class Room
                     // "keep the last controls" (packet jitter), never a reset.
                     p.PosDriven = false;
                     int frames = input.Drain(_inputFrames, PlayerInputQueue.MaxPerTick);
+                    // One turn budget per server tick. A burst of queued input
+                    // frames cannot multiply the allowed angular change.
+                    float aimBudgetSeconds = Math.Clamp(dt, 0f, 1f / 30f);
+                    float yawRemaining = AimRules.MaxYawDegreesPerSecond * aimBudgetSeconds;
+                    float pitchRemaining = AimRules.MaxPitchDegreesPerSecond * aimBudgetSeconds;
                     for (int i = 0; i < frames; i++)
                     {
                         InputFrame frame = _inputFrames[i];
@@ -451,8 +456,12 @@ public sealed class Room
                         }
                         else
                         {
+                            float previousYaw = p.Yaw;
                             AimRules.ClampAngles(p.Yaw, p.Pitch, frame.Yaw, frame.Pitch,
+                                yawRemaining, pitchRemaining,
                                 out float safeYaw, out float safePitch, out bool clamped);
+                            yawRemaining = Math.Max(0f, yawRemaining - AimRules.AngularDistance(previousYaw, safeYaw));
+                            pitchRemaining = Math.Max(0f, pitchRemaining - MathF.Abs(safePitch - p.Pitch));
                             p.Yaw = safeYaw;
                             p.Pitch = safePitch;
                             if (clamped)
