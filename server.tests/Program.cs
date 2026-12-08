@@ -3,6 +3,9 @@ using System.Net.Sockets;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using LiteNetLib;
 using LiteNetLib.Utils;
@@ -83,6 +86,7 @@ internal static class Program
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
         Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("identity: Firebase UID links only to one existing account", FirebaseUidLinkIsUnique));
+        Tests.Add(("identity: Firebase ID tokens verify RS256 signature and project/time claims", FirebaseIdTokenVerifierValidatesTokens));
         Tests.Add(("anti-cheat: dossier stores signals and permanent ban occurs at zero trust", AntiCheatDossierAndBanThreshold));
         Tests.Add(("anti-cheat: unified block policy recognizes permanent and legacy active bans", AntiCheatUnifiedBlockPolicy));
         Tests.Add(("anti-cheat: permanent account block notifies host for every active session", AntiCheatBlocksAllAccountSessionsSignal));
@@ -2027,6 +2031,89 @@ internal static class Program
     }
 
     internal static int FreePort() => FreeUdpPort();
+
+    private static void FirebaseIdTokenVerifierValidatesTokens()
+    {
+        const string projectId = "vlalstrike-test-project";
+        const string keyId = "test-signing-key";
+        using RSA rsa = RSA.Create(2048);
+        CertificateRequest request = new("CN=Firebase test signer", rsa,
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using X509Certificate2 certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        string certJson = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [keyId] = certificate.ExportCertificatePem()
+        });
+        using HttpClient http = new(new StaticCertificateHandler(certJson));
+        FirebaseIdTokenVerifier verifier = new(projectId, http);
+
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string valid = BuildFirebaseTestToken(rsa, keyId, projectId, "verified-uid",
+            now, now + 3600, now);
+        Check.Eq("verified-uid", verifier.VerifyUidAsync(valid).GetAwaiter().GetResult(),
+            "a valid Firebase RS256 token returns its UID");
+
+        string[] parts = valid.Split('.');
+        byte[] signature = DecodeBase64Url(parts[2]);
+        signature[0] ^= 0x80;
+        string tampered = parts[0] + "." + parts[1] + "." + EncodeBase64Url(signature);
+        Check.True(verifier.VerifyUidAsync(tampered).GetAwaiter().GetResult() == null,
+            "a modified signature is rejected");
+
+        string wrongAudience = BuildFirebaseTestToken(rsa, keyId, projectId, "verified-uid",
+            now, now + 3600, now, "another-project");
+        Check.True(verifier.VerifyUidAsync(wrongAudience).GetAwaiter().GetResult() == null,
+            "a token for another audience is rejected");
+
+        string expired = BuildFirebaseTestToken(rsa, keyId, projectId, "verified-uid",
+            now - 7200, now - 3600, now - 7200);
+        Check.True(verifier.VerifyUidAsync(expired).GetAwaiter().GetResult() == null,
+            "an expired ID token is rejected");
+    }
+
+    private static string BuildFirebaseTestToken(RSA rsa, string keyId, string projectId,
+        string uid, long issuedAt, long expiresAt, long authTime, string? audience = null)
+    {
+        string header = JsonSerializer.Serialize(new { typ = "JWT", alg = "RS256", kid = keyId });
+        string payload = JsonSerializer.Serialize(new
+        {
+            iss = "https://securetoken.google.com/" + projectId,
+            aud = audience ?? projectId,
+            sub = uid,
+            iat = issuedAt,
+            exp = expiresAt,
+            auth_time = authTime
+        });
+        string signingInput = EncodeBase64Url(Encoding.UTF8.GetBytes(header)) + "." +
+                              EncodeBase64Url(Encoding.UTF8.GetBytes(payload));
+        byte[] signature = rsa.SignData(Encoding.ASCII.GetBytes(signingInput),
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return signingInput + "." + EncodeBase64Url(signature);
+    }
+
+    private static byte[] DecodeBase64Url(string value)
+    {
+        string base64 = value.Replace('-', '+').Replace('_', '/');
+        base64 += new string('=', (4 - base64.Length % 4) % 4);
+        return Convert.FromBase64String(base64);
+    }
+
+    private static string EncodeBase64Url(byte[] value) =>
+        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private sealed class StaticCertificateHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
+    }
 
     private static void FirebaseUidLinkIsUnique()
     {
