@@ -23,6 +23,10 @@ public sealed class Config
     // Disabled by default to avoid locking out existing players.
     public bool RequireOwnedLoadout;
 
+    // Set to the Firebase project ID to enable Firebase ID Token authentication.
+    // When unset, legacy bearer-token authentication remains active.
+    public string FirebaseProjectId = Environment.GetEnvironmentVariable("FIREBASE_PROJECT_ID") ?? "";
+
     // Built-in bots. The server owns them, so a restart brings the rooms back
     // without a separate --bot process.
     public bool BotsEnabled = true;
@@ -64,6 +68,7 @@ public sealed class Config
                 case "--seconds": config.Seconds = MathF.Max(0f, float.TryParse(Next(), out float secs) ? secs : config.Seconds); break;
                 case "--idle-timeout": config.IdleTimeout = Math.Clamp(float.TryParse(Next(), out float idle) ? idle : config.IdleTimeout, 5f, 300f); break;
                 case "--require-owned-loadout": config.RequireOwnedLoadout = true; break;
+                case "--firebase-project-id": config.FirebaseProjectId = Next(); break;
                 case "--bots-min": config.BotsMin = Math.Max(0, int.TryParse(Next(), out int botsMin) ? botsMin : config.BotsMin); break;
                 case "--bots-max": config.BotsMax = Math.Max(0, int.TryParse(Next(), out int botsMax) ? botsMax : config.BotsMax); break;
                 case "--bot-rooms": config.BotRooms = Math.Clamp(int.TryParse(Next(), out int botRooms) ? botRooms : config.BotRooms, 1, 64); break;
