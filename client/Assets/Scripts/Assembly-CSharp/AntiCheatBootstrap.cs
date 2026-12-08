@@ -92,11 +92,28 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
             Debug.LogError("[AntiCheat] wall-hack probes failed to start: " + exception.GetType().Name);
         }
 
-        // InjectionDetector is intentionally not started here: this repository
-        // has no Resources/fndid allow-list asset. ACTk treats a missing
-        // signature asset as a tampered build and would reject clean clients.
+        // InjectionDetector requires ACTk's generated Resources/fndid
+        // assembly-signature allow-list. Start it when the project supplies
+        // that asset; never start it without the asset because ACTk would
+        // classify every clean build as tampered.
         if (Resources.Load<TextAsset>("fndid") == null)
+        {
             Debug.LogWarning("[AntiCheat] assembly-signature monitor unavailable: Resources/fndid is missing");
+        }
+        else
+        {
+            try
+            {
+                InjectionDetector.StartDetection(OnInjectionDetected);
+                if (InjectionDetector.Instance != null)
+                    DontDestroyOnLoad(InjectionDetector.Instance.gameObject);
+                Debug.Log("[AntiCheat] assembly-signature monitor started");
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogError("[AntiCheat] assembly-signature monitor failed to start: " + exception.GetType().Name);
+            }
+        }
     }
 
     private static void OnSpeedHackDetected()
@@ -112,6 +129,11 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
     private static void OnWallHackDetected()
     {
         ReportDetection("physics/raycast integrity violation");
+    }
+
+    private static void OnInjectionDetected()
+    {
+        ReportDetection("unexpected managed assembly");
     }
 
     private static void OnCryptoValueTampered()
