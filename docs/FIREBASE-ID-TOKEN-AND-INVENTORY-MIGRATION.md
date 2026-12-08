@@ -1,6 +1,6 @@
 # Firebase ID Token and server-owned inventory migration
 
-Status: discovery/design only. No Firebase ID Token verification or inventory cutover is active yet.
+Status: verifier foundation added; not wired into CHello and not active. No inventory cutover is active yet.
 
 ## Current authentication (verified in source)
 
@@ -27,7 +27,7 @@ The UDP `CSelectWeapon` message currently carries slot, weapon ID and skin ID. I
 
 The SQLite database already has a generic `inventory(account_id, item_id, kind, acquired)` table and `Owns`/ `Grant` methods, but it does not yet represent the full weapon/upgrade/skin state or migrate the existing Firebase records.
 
-## Required rollout
+## Implementation progress\n\n- Added `server/FirebaseIdTokenVerifier.cs`: bounded JWT parsing, RS256 signature verification against Google's fixed Secure Token certificate endpoint, certificate cache with key-rotation refresh, and checks for `iss`, `aud`, `sub`, `exp`, `iat`, `auth_time`, and optional `nbf`. The verifier returns only a verified UID and fails closed on malformed tokens, missing keys, or certificate-fetch failures.\n- This class is not called by `NetServer` yet. The current UDP `CHello` remains on the legacy random-token path; do not describe Firebase authentication as enabled.\n- The verifier has not yet been compiled or exercised with Firebase-issued tokens.\n\n## Required rollout
 
 1. **Firebase Authentication bridge**
    - Confirm the Firebase project and its project ID.
