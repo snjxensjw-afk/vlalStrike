@@ -2113,7 +2113,7 @@ internal static class Program
         AimRules.ClampAngles(yaw, pitch, 180f, 80f, 0f, 0f,
             out float burstYaw, out float burstPitch, out clamped);
         Check.True(clamped, "a packet burst must not multiply the turn budget");
-        Check.Near(60f, burstYaw, 0.001f, "burst yaw remains capped");
+        Check.Near(yaw, burstYaw, 0.001f, "burst frame receives no additional yaw budget");
         Check.Near(40f, burstPitch, 0.001f, "burst pitch remains capped");
 
         AimRules.ClampAngles(350f, 0f, 10f, 5f, 60f, 40f,
