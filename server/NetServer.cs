@@ -22,6 +22,7 @@ public sealed class NetServer
         public int LegacyPosCount;
         public int LegacyInputCount;
         public float LastInputDropLog;
+        public float LastDiagAt;
         public float ConnectedAt;
         public float LastPacketAt;
         public int Packets;
@@ -565,9 +566,17 @@ public sealed class NetServer
 
     private void HandleDiag(Session session, NetPacketReader reader)
     {
+        // Diagnostic messages are not an authentication mechanism. Ignore
+        // them until the session has completed CHello, and rate-limit each
+        // authenticated session so this low-value endpoint cannot flood logs.
+        if (!session.Authed) return;
+
+        float now = Now;
+        if (now - session.LastDiagAt < 1f) return;
+        session.LastDiagAt = now;
+
         string text = reader.GetString();
-        // Diagnostics are only logged: never let a client write pages into the
-        // console or forge extra log lines.
+        // Never let a client write pages into the console or forge extra log lines.
         if (text.Length > 200) text = text[..200];
         text = text.Replace('\n', ' ').Replace('\r', ' ');
         Console.WriteLine($"[diag] {session.AccountId} {text}");
