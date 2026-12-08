@@ -208,6 +208,12 @@ public sealed class NetServer
             if (session.Packets > 500) return;
 
             byte type = reader.GetByte();
+
+            // Before authentication, the only permitted application message is
+            // CHello. Do not let unauthenticated peers query room state, ping the
+            // server for replies, or invoke any other packet handler.
+            if (!session.Authed && type != Protocol.CHello) return;
+
             if (!AllowPacketRate(session, type, now)) return;
             switch (type)
             {
@@ -364,6 +370,9 @@ public sealed class NetServer
 
     private void HandleHello(Session session, NetPacketReader reader)
     {
+        // Ignore duplicate handshakes before parsing their attacker-controlled body.
+        if (session.Authed) return;
+
         int version = reader.GetInt();
         string token = reader.GetString();
 
@@ -372,8 +381,6 @@ public sealed class NetServer
             Reject(session, $"Обнови клиент: сервер работает по протоколу v{Protocol.Version}, у клиента v{version}");
             return;
         }
-        if (session.Authed) return;
-
         if (!NameRules.IsToken(token))
         {
             Reject(session, "Bad token");
