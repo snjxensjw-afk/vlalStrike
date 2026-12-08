@@ -11,7 +11,9 @@ public enum InputAccept : byte
     /// <summary>Ring buffer full: the server is not keeping up.</summary>
     Full = 3,
     /// <summary>Non-finite move or angle.</summary>
-    Invalid = 4
+    Invalid = 4,
+    /// <summary>Input contains button flags not defined by this protocol version.</summary>
+    InvalidButtons = 5
 }
 
 /// <summary>One accepted client frame, already clamped for simulation.</summary>
@@ -76,8 +78,9 @@ public sealed class PlayerInputQueue
     public long DroppedOverRate { get; private set; }
     public long DroppedFull { get; private set; }
     public long DroppedInvalid { get; private set; }
+    public long DroppedInvalidButtons { get; private set; }
 
-    public long DroppedTotal => DroppedStale + DroppedOverRate + DroppedFull + DroppedInvalid;
+    public long DroppedTotal => DroppedStale + DroppedOverRate + DroppedFull + DroppedInvalid + DroppedInvalidButtons;
 
     /// <summary>Called once per server tick, before Drain.</summary>
     public void BeginTick() => _acceptedThisTick = 0;
@@ -88,6 +91,12 @@ public sealed class PlayerInputQueue
         {
             DroppedInvalid++;
             return InputAccept.Invalid;
+        }
+
+        if ((buttons & ~Protocol.AllowedInputButtons) != 0)
+        {
+            DroppedInvalidButtons++;
+            return InputAccept.InvalidButtons;
         }
 
         // v7 clients start at seq 1. Duplicates and rollbacks are dropped
@@ -197,6 +206,7 @@ public sealed class PlayerInputQueue
         DroppedOverRate = 0;
         DroppedFull = 0;
         DroppedInvalid = 0;
+        DroppedInvalidButtons = 0;
     }
 }
 
