@@ -2067,6 +2067,8 @@ internal static class Program
             Room room = server.Rooms.Get(roomId) ?? throw new CheckException("test room missing");
             Check.Eq(2, room.Players.Count, "both sessions are in the same room");
             Player player = room.Players.Values.First();
+            Check.True(!player.IsBot, "the selected player is a real client session");
+            Check.True(!string.IsNullOrWhiteSpace(player.AccountId), "the selected player has an authenticated account ID");
             Check.True(room.Players.Values.All(p => p.AccountId == player.AccountId),
                 "both sessions resolve to the same server account");
 
@@ -2076,14 +2078,19 @@ internal static class Program
             db.RecordAntiCheatSignal(player.AccountId, "seed_session_a", 25, "test seed");
             db.RecordAntiCheatSignal(player.AccountId, "seed_session_b", 25, "test seed");
             db.RecordAntiCheatSignal(player.AccountId, "seed_session_c", 25, "test seed");
+            Check.Eq(25, db.GetAntiCheatStatus(player.AccountId).TrustScore,
+                "three independent test signals leave exactly 25 trust points");
 
             AntiCheatSystem antiCheat = (AntiCheatSystem)(typeof(NetServer).GetField("_antiCheat",
                 BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(server)
                 ?? throw new CheckException("NetServer anti-cheat coordinator missing"));
             antiCheat.Report(player, "final_session_signal", 25, "integration test reaches zero trust");
+            var blocked = db.GetAntiCheatStatus(player.AccountId);
+            Check.Eq(0, blocked.TrustScore, "the final report reaches zero trust");
+            Check.Eq(long.MaxValue, blocked.BanUntil, "the account is permanently blocked");
 
-            first.PumpFor(0.25f);
-            second.PumpFor(0.25f);
+            first.PumpFor(0.75f);
+            second.PumpFor(0.75f);
             Check.True(first.WasDisconnected, "first live session is disconnected");
             Check.True(second.WasDisconnected, "second live session for the same account is disconnected");
         }
