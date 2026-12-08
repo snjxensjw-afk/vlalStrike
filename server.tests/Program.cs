@@ -81,6 +81,7 @@ internal static class Program
         Tests.Add(("ammo: N shots spend exactly one round each, cooldown is respected", AmmoShotsSpendExactly));
         Tests.Add(("ammo: empty mag reloads, trigger does nothing and spends nothing mid-reload", AmmoReloadCycle));
         Tests.Add(("weapon: slot spam never creates ammo and never refunds a reload", SlotSpamAndReloadCancel));
+        Tests.Add(("inventory: weapon and skin ownership use canonical server keys", InventoryOwnershipKeys));
         Tests.Add(("weapon: empty magazine denies the shot and the server starts a reload", EmptyMagDeniesShotAndReloads));
         Tests.Add(("weapon: query returns the real mag/reserve and is capped at 10/s", WeaponQueryStateAndLimit));
         Tests.Add(("weapon: after primary mag+reserve are gone the pistol is allowed and keeps its ammo", DrySwitchToPistolKeepsAmmo));
@@ -123,6 +124,19 @@ internal static class Program
         WeaponUpgradeTests.Register();
         Tests.Add(("geometry: Unity collision dumps match their manifest and load through MapStore", GeometryDumpsLoad));
         Tests.Add(("geometry: server BVH replays every Unity ray (hit/miss exact, 1 mm on solid hits)", GeometryRayParity));
+    }
+
+    private static void InventoryOwnershipKeys()
+    {
+        const string account = "inventory-ownership-regression";
+        TestDb.Grant(account, "weapon:12", "weapon");
+        TestDb.Grant(account, "weapon-skin:12:7", "weapon-skin");
+
+        Check(TestDb.OwnsWeapon(account, 12), "granted weapon should be owned");
+        Check(!TestDb.OwnsWeapon(account, 13), "ungranted weapon must not be owned");
+        Check(TestDb.OwnsWeaponSkin(account, 12, 7), "granted skin should be owned");
+        Check(!TestDb.OwnsWeaponSkin(account, 12, 8), "ungranted skin must not be owned");
+        Check(TestDb.OwnsWeaponSkin(account, 12, 0), "default skin should not require ownership");
     }
 
     // ---------------------------------------------------------------- ammo
