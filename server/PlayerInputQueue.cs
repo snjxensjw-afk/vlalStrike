@@ -119,7 +119,7 @@ public sealed class PlayerInputQueue
             Math.Clamp(moveZ, -1f, 1f),
             yaw % 360f,
             Math.Clamp(pitch, -89f, 89f),
-            buttons);
+            (byte)(buttons & Protocol.AllowedInputButtons));
         _count++;
         _pendingDtTicks += dt;
         LastAccepted = seq;
