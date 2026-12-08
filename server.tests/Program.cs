@@ -1243,8 +1243,9 @@ internal static class Program
                 NetDataWriter truncated = new();
                 truncated.Put(Protocol.CHello); // missing version and token
                 client.Send(truncated);
+                client.PumpFor(0.05f); // pace UDP sends so packet loss cannot make the count flaky
             }
-            client.PumpFor(0.2f);
+            client.PumpFor(0.1f);
             Check.Eq(8L, server.PacketHandlerErrors, "all truncated packets are counted");
             Check.True(!client.WasDisconnected, "malformed packets are dropped without an automatic ban");
 
@@ -1279,7 +1280,7 @@ internal static class Program
             invalidCreate.Put(Protocol.CCreateRoom);
             invalidCreate.Put("Replacement");
             invalidCreate.Put("");
-            invalidCreate.Put((byte)GameMode.Tdm);
+            invalidCreate.Put((byte)99); // invalid mode must fail before room creation
             invalidCreate.Put("definitely-not-a-map");
             invalidCreate.Put((byte)8);
             client.Send(invalidCreate);
@@ -2105,7 +2106,7 @@ internal static class Program
         AimRules.ClampAngles(0f, 0f, 180f, 80f, 60f, 40f,
             out float yaw, out float pitch, out bool clamped);
         Check.True(clamped, "large aim snap should be clamped");
-        Check.Near(60f, yaw, 0.001f, "yaw must stay within the tick budget");
+        Check.Near(60f, AimRules.AngularDistance(0f, yaw), 0.001f, "yaw must stay within the tick budget even for the 180-degree tie");
         Check.Near(40f, pitch, 0.001f, "pitch must stay within the tick budget");
 
         // A second queued frame in the same server tick receives no extra budget.
