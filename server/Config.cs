@@ -83,7 +83,7 @@ public sealed class Config
                     break;
                 case "--help":
                 case "-h":
-                    Console.WriteLine("VlalStrike.Server --port 14883 --maps maps --db data/vlalstrike.db --name VlalStrike --max-rooms 512 --tick 30 --bots-min 90 --bots-max 120 --bot-rooms 15 --no-bots --idle-timeout 15 --verbose --diag --seconds 60");
+                    Console.WriteLine("VlalStrike.Server --port 14883 --maps maps --db data/vlalstrike.db --name VlalStrike --max-rooms 512 --tick 30 --bots-min 90 --bots-max 120 --bot-rooms 15 --no-bots --idle-timeout 15 --require-owned-loadout --verbose --diag --seconds 60");
                     Environment.Exit(0);
                     break;
             }
