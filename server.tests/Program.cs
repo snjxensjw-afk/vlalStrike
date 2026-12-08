@@ -2107,6 +2107,23 @@ internal sealed class Arena : IDisposable
     }
 
     public void Dispose() => _net.Dispose();
+    private static void FirebaseUidLinkIsUnique()
+    {
+        string suffix = Guid.NewGuid().ToString("N");
+        Profile first = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-a-" + suffix));
+        Profile second = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-b-" + suffix));
+        string uid = "firebase-test-" + suffix;
+
+        Check.True(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "first account should link");
+        Check.True(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "same account link should be idempotent");
+        Check.True(!TestDb.TryLinkFirebaseUid(second.AccountId, uid), "UID must not link to a second account");
+        Profile? loaded = TestDb.GetByFirebaseUid(uid);
+        Check.True(loaded != null && loaded.AccountId == first.AccountId, "UID lookup must return the original account");
+        Check.True(!TestDb.TryLinkFirebaseUid("missing-account-" + suffix, "other-" + suffix),
+            "linking must not create an account");
+        Check.True(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
+    }
+
 }
 
 /// <summary>Real LiteNetLib client speaking the wire protocol to NetServer.</summary>
@@ -2273,22 +2290,6 @@ internal sealed class TestClient : IDisposable
             Thread.Sleep(10);
         }
         throw new CheckException("no S
-    private static void FirebaseUidLinkIsUnique()
-    {
-        string suffix = Guid.NewGuid().ToString("N");
-        Profile first = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-a-" + suffix));
-        Profile second = TestDb.GetOrCreateByToken(NameRules.Sha256Hex("legacy-token-b-" + suffix));
-        string uid = "firebase-test-" + suffix;
-
-        Check(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "first account should link");
-        Check(TestDb.TryLinkFirebaseUid(first.AccountId, uid), "same account link should be idempotent");
-        Check(!TestDb.TryLinkFirebaseUid(second.AccountId, uid), "UID must not link to a second account");
-        Profile? loaded = TestDb.GetByFirebaseUid(uid);
-        Check(loaded != null && loaded.AccountId == first.AccountId, "UID lookup must return the original account");
-        Check(!TestDb.TryLinkFirebaseUid("missing-account-" + suffix, "other-" + suffix),
-            "linking must not create an account");
-        Check(TestDb.GetByFirebaseUid("missing-" + suffix) == null, "unknown UID must not create an account");
-    }
 JoinOk from the server");
     }
 
