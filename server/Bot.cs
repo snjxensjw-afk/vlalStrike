@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Numerics;
+using System.Security.Cryptography;
 using LiteNetLib;
 using LiteNetLib.Utils;
 
@@ -9,6 +10,8 @@ namespace VlalStrike.Server;
 public static class Bot
 {
     private const float Rad2Deg = 180f / MathF.PI;
+    private static readonly object BotTokenLock = new();
+    private static readonly HashSet<string> RegisteredBotTokenHashes = new(StringComparer.Ordinal);
     public static double PathMs;
     public static long PathCalls;
     public static int PathFails;
@@ -20,7 +23,27 @@ public static class Bot
     /// <summary>Per-client chatter: only with --diag, otherwise 120 bots flood the log.</summary>
     internal static void Trace(string line)
     {
-        if (Diag) Trace(line);
+        if (Diag) Console.WriteLine(line);
+    }
+
+    /// <summary>
+    /// Bot identity is an unguessable, process-local credential, never inferred
+    /// from a loopback address that any local client could also use.
+    /// Only the hash is retained in memory.
+    /// </summary>
+    internal static string CreateRegisteredToken()
+    {
+        string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        string hash = NameRules.Sha256Hex(token);
+        lock (BotTokenLock) RegisteredBotTokenHashes.Add(hash);
+        return token;
+    }
+
+    internal static bool IsRegisteredToken(string token)
+    {
+        if (!NameRules.IsToken(token)) return false;
+        string hash = NameRules.Sha256Hex(token);
+        lock (BotTokenLock) return RegisteredBotTokenHashes.Contains(hash);
     }
 
     private sealed class Shared
@@ -418,7 +441,7 @@ public static class Bot
             Discipline = 0.30f + (float)Rng.NextDouble() * 0.70f;
             TacticMode = (byte)Rng.Next(6);
             AvoidSide = Rng.Next(2) == 0 ? -1 : 1;
-            Token = NameRules.Sha256Hex("vlal-bot-token-" + name + "-" + accountIndex);
+            Token = CreateRegisteredToken();
             Listener = new EventBasedNetListener();
             Net = new NetManager(Listener) { UnconnectedMessagesEnabled = true, AutoRecycle = true };
             Listener.PeerConnectedEvent += peer =>
