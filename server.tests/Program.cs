@@ -947,7 +947,7 @@ internal static class Program
         Check.Eq(-1f, frame.MoveZ, "moveZ is clamped to -1");
         Check.Eq(45f, frame.Yaw, "yaw wraps like Room.SetInput (765 % 360)");
         Check.Eq(89f, frame.Pitch, "pitch is clamped to 89");
-        Check.Eq((byte)0xFF, frame.Buttons, "buttons keep reload/crouch bits untouched");
+        Check.Eq(Protocol.AllowedInputButtons, frame.Buttons, "undefined button bits are stripped while all four supported actions remain");
 
         q.BeginTick();
         Check.Eq(InputAccept.Invalid, q.Enqueue(2, 1, float.NaN, 0f, 0f, 0f, 0), "NaN move is rejected");
