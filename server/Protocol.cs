@@ -6,6 +6,11 @@ public static class Protocol
     // and a client delta time; CPos is legacy and ignored by the server.
     public const int Version = 7;
 
+    // Bound reassembled client payloads before any variable-length field is parsed.
+    // Includes the message type byte; comfortably above every legitimate client packet.
+    public const int MaxClientPacketBytes = 2048;
+    public const int MaxDiscoveryPacketBytes = 64;
+
     // client -> server
     public const byte CHello = 1;
     public const byte CRoomList = 2;
