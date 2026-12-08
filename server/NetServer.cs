@@ -51,6 +51,7 @@ public sealed class NetServer
     public long LegacyInputDrops { get; private set; }
     public long LegacyPosPackets { get; private set; }
     public long OversizedPacketsDropped { get; private set; }
+    public long MalformedFixedPacketsDropped { get; private set; }
     public long PacketHandlerErrors { get; private set; }
 
     public NetServer(Config config, Dictionary<string, MapData> maps, Db db, MapRules rules)
@@ -214,6 +215,16 @@ public sealed class NetServer
             // server for replies, or invoke any other packet handler.
             if (!session.Authed && type != Protocol.CHello) return;
 
+            // Fixed-layout messages must have exactly the documented payload
+            // size. Reject trailing bytes as well as truncation before handlers
+            // can perform side effects or emit replies.
+            int expectedBody = ExpectedFixedBodySize(type);
+            if (expectedBody >= 0 && reader.AvailableBytes != expectedBody)
+            {
+                MalformedFixedPacketsDropped++;
+                return;
+            }
+
             if (!AllowPacketRate(session, type, now)) return;
             switch (type)
             {
@@ -301,6 +312,17 @@ public sealed class NetServer
             reader.Recycle();
         }
     }
+
+    /// <summary>Returns the exact payload size for fixed-layout client messages, or -1 for variable/unknown packets.</summary>
+    private static int ExpectedFixedBodySize(byte type) => type switch
+    {
+        Protocol.CRoomList or Protocol.CLeaveRoom or Protocol.CProfile or Protocol.CWeaponQuery => 0,
+        Protocol.CTeam => 1,
+        Protocol.CPing => 4,
+        Protocol.CSelectWeapon => 5,
+        Protocol.CPos => Protocol.LegacyPosBodySize,
+        _ => -1
+    };
 
     /// <summary>
     /// Per-message limits prevent a client from repeatedly triggering costly
