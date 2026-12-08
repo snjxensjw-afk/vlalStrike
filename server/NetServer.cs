@@ -60,6 +60,7 @@ public sealed class NetServer
         _config = config;
         _db = db;
         _antiCheat = new AntiCheatSystem(db);
+        _antiCheat.AccountBlocked += DisconnectAccountSessions;
         _rooms = new RoomManager(maps, config.MaxRooms, rules, db, _antiCheat);
         _listener = new EventBasedNetListener();
         _net = new NetManager(_listener)
@@ -170,6 +171,22 @@ public sealed class NetServer
         };
         _sessions[peer] = session;
         Log($"peer connected {peer.Address}:{peer.Port} id={peer.Id}");
+    }
+
+    private void DisconnectAccountSessions(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return;
+
+        // Snapshot the collection because disconnect callbacks remove sessions.
+        Session[] blocked = _sessions.Values
+            .Where(s => string.Equals(s.AccountId, accountId, StringComparison.Ordinal))
+            .ToArray();
+
+        foreach (Session session in blocked)
+        {
+            Log($"[anticheat-ban] disconnect active session account={accountId} peer={session.Peer.Address}");
+            session.Peer.Disconnect();
+        }
     }
 
     private void OnPeerDisconnected(NetPeer peer, DisconnectInfo disconnectInfo)
