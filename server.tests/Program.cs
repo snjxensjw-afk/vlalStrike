@@ -2024,89 +2024,6 @@ internal static class Program
     }
 
     internal static int FreePort() => FreeUdpPort();
-}
-
-internal sealed class CheckException(string message) : Exception(message);
-
-internal static class Check
-{
-    public static void True(bool condition, string what)
-    {
-        if (!condition) throw new CheckException(what);
-    }
-
-    public static void Eq<T>(T expected, T actual, string what)
-    {
-        if (!EqualityComparer<T>.Default.Equals(expected, actual))
-            throw new CheckException($"{what}: expected {expected}, got {actual}");
-    }
-
-    public static void Near(float expected, float actual, float tolerance, string what)
-    {
-        if (!float.IsFinite(actual) || MathF.Abs(expected - actual) > tolerance)
-            throw new CheckException($"{what}: expected {expected} +-{tolerance}, got {actual}");
-    }
-}
-
-/// <summary>
-/// One loopback LiteNetLib connection, used only to obtain a real NetPeer:
-/// Room broadcasts with peer.Send, and NetPeer cannot be faked outside
-/// LiteNetLib. All gameplay calls still go straight to Room, with a synthetic
-/// clock, so cooldown/reload/respawn tests are deterministic and instant.
-/// </summary>
-internal sealed class LoopbackPeer : IDisposable
-{
-    private readonly NetManager _server;
-    private readonly NetManager _client;
-    private readonly EventBasedNetListener _listener = new();
-    private readonly EventBasedNetListener _clientListener = new();
-
-    public NetPeer Peer { get; private set; } = null!;
-    /// <summary>Packets the loopback client received (SCorrect and friends).</summary>
-    public readonly Queue<byte[]> Received = new();
-
-    public LoopbackPeer()
-    {
-        int port = Program.FreePort();
-        _listener.ConnectionRequestEvent += request => request.AcceptIfKey(Protocol.ConnectionKey);
-        _listener.PeerConnectedEvent += peer => Peer = peer;
-        _clientListener.NetworkReceiveEvent += (_, reader, _, _) =>
-        {
-            byte[] data = reader.GetRemainingBytes();
-            if (data.Length > 0) Received.Enqueue(data);
-        };
-
-        _server = new NetManager(_listener) { UpdateTime = 15, AutoRecycle = true };
-        if (!_server.Start(port))
-            throw new Exception("cannot bind loopback udp port " + port);
-
-        _client = new NetManager(_clientListener) { UpdateTime = 15, AutoRecycle = true };
-        _client.Start();
-        _client.Connect("127.0.0.1", port, Protocol.ConnectionKey);
-
-        float deadline = Time();
-        while (Peer == null && Time() - deadline < 3f)
-        {
-            _server.PollEvents();
-            _client.PollEvents();
-            Thread.Sleep(5);
-        }
-        if (Peer == null) throw new Exception("loopback peer did not connect");
-    }
-
-    public void Pump()
-    {
-        _server.PollEvents();
-        _client.PollEvents();
-    }
-
-    public void Dispose()
-    {
-        _client.Stop();
-        _server.Stop();
-    }
-
-    private static float Time() => (float)Environment.TickCount64 / 1000f;
 
     private static void FirebaseUidLinkIsUnique()
     {
@@ -2231,6 +2148,91 @@ internal sealed class LoopbackPeer : IDisposable
         Check.True(!map.Raycast(Vector3.Zero, Vector3.UnitX, 20f, out _, out _),
             "ray that misses the primitive must remain unobstructed");
     }
+
+}
+
+internal sealed class CheckException(string message) : Exception(message);
+
+internal static class Check
+{
+    public static void True(bool condition, string what)
+    {
+        if (!condition) throw new CheckException(what);
+    }
+
+    public static void Eq<T>(T expected, T actual, string what)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new CheckException($"{what}: expected {expected}, got {actual}");
+    }
+
+    public static void Near(float expected, float actual, float tolerance, string what)
+    {
+        if (!float.IsFinite(actual) || MathF.Abs(expected - actual) > tolerance)
+            throw new CheckException($"{what}: expected {expected} +-{tolerance}, got {actual}");
+    }
+}
+
+/// <summary>
+/// One loopback LiteNetLib connection, used only to obtain a real NetPeer:
+/// Room broadcasts with peer.Send, and NetPeer cannot be faked outside
+/// LiteNetLib. All gameplay calls still go straight to Room, with a synthetic
+/// clock, so cooldown/reload/respawn tests are deterministic and instant.
+/// </summary>
+internal sealed class LoopbackPeer : IDisposable
+{
+    private readonly NetManager _server;
+    private readonly NetManager _client;
+    private readonly EventBasedNetListener _listener = new();
+    private readonly EventBasedNetListener _clientListener = new();
+
+    public NetPeer Peer { get; private set; } = null!;
+    /// <summary>Packets the loopback client received (SCorrect and friends).</summary>
+    public readonly Queue<byte[]> Received = new();
+
+    public LoopbackPeer()
+    {
+        int port = Program.FreePort();
+        _listener.ConnectionRequestEvent += request => request.AcceptIfKey(Protocol.ConnectionKey);
+        _listener.PeerConnectedEvent += peer => Peer = peer;
+        _clientListener.NetworkReceiveEvent += (_, reader, _, _) =>
+        {
+            byte[] data = reader.GetRemainingBytes();
+            if (data.Length > 0) Received.Enqueue(data);
+        };
+
+        _server = new NetManager(_listener) { UpdateTime = 15, AutoRecycle = true };
+        if (!_server.Start(port))
+            throw new Exception("cannot bind loopback udp port " + port);
+
+        _client = new NetManager(_clientListener) { UpdateTime = 15, AutoRecycle = true };
+        _client.Start();
+        _client.Connect("127.0.0.1", port, Protocol.ConnectionKey);
+
+        float deadline = Time();
+        while (Peer == null && Time() - deadline < 3f)
+        {
+            _server.PollEvents();
+            _client.PollEvents();
+            Thread.Sleep(5);
+        }
+        if (Peer == null) throw new Exception("loopback peer did not connect");
+    }
+
+    public void Pump()
+    {
+        _server.PollEvents();
+        _client.PollEvents();
+    }
+
+    public void Dispose()
+    {
+        _client.Stop();
+        _server.Stop();
+    }
+
+    private static float Time() => (float)Environment.TickCount64 / 1000f;
+
 
 }
 
