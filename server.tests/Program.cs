@@ -133,9 +133,9 @@ internal static class Program
         TestDb.Grant(account, "weapon-skin:12:7", "weapon-skin");
 
         Check.True(TestDb.OwnsWeapon(account, 12), "granted weapon should be owned");
-        Check(!TestDb.OwnsWeapon(account, 13), "ungranted weapon must not be owned");
+        Check.True(!TestDb.OwnsWeapon(account, 13), "ungranted weapon must not be owned");
         Check.True(TestDb.OwnsWeaponSkin(account, 12, 7), "granted skin should be owned");
-        Check(!TestDb.OwnsWeaponSkin(account, 12, 8), "ungranted skin must not be owned");
+        Check.True(!TestDb.OwnsWeaponSkin(account, 12, 8), "ungranted skin must not be owned");
         Check.True(TestDb.OwnsWeaponSkin(account, 12, 0), "default skin should not require ownership");
     }
 
