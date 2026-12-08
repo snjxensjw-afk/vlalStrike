@@ -47,6 +47,11 @@ public sealed class Player
     public bool AimInitialized;
     public long AimRateClampCount;
     public float LastAimClampAt;
+    // A blocked shot aligned with a rewound enemy behind solid geometry is
+    // useful anti-cheat telemetry, but is NOT proof by itself (prefiring is
+    // legitimate). The server still never applies damage through the wall.
+    public long OccludedShotCount;
+    public float LastOccludedShotAt;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -1308,6 +1313,7 @@ public sealed class Room
         bool anyHit = false;
         bool anyHead = false;
 
+        bool occlusionAuditedThisShot = false;
         for (int pellet = 0; pellet < pellets; pellet++)
         {
             (float yawOffset, float pitchOffset) = RollSpread(p.Accuracy);
@@ -1315,7 +1321,29 @@ public sealed class Room
             if (pellet == 0) firstDir = dir;
 
             float maxDist = weapon.Distance;
-            if (Map.Bvh.Raycast(eye, dir, maxDist, out float worldDist, out _)) maxDist = worldDist;
+            bool worldBlocked = Map.Bvh.Raycast(eye, dir, maxDist, out float worldDist, out _);
+            if (worldBlocked)
+            {
+                // Audit only: check whether the same authoritative ray would
+                // intersect a rewound enemy beyond the first solid surface.
+                // This catches repeated wall-tracking patterns, but never bans
+                // on its own because legitimate prefire can look identical.
+                if (!occlusionAuditedThisShot &&
+                    Collision.RayPlayers(eye, dir, weapon.Distance, candidates,
+                        out _, out float behindWallDistance, out _) &&
+                    behindWallDistance > worldDist + 0.20f)
+                {
+                    p.OccludedShotCount++;
+                    p.LastOccludedShotAt = now;
+                    occlusionAuditedThisShot = true;
+                    if (Verbose && now - p.LastPosLog > 1f)
+                    {
+                        p.LastPosLog = now;
+                        Console.WriteLine($"[shot-audit] occluded-enemy-ray {p.Name}#{p.Id} count={p.OccludedShotCount} wall={worldDist:F2} target={behindWallDistance:F2}");
+                    }
+                }
+                maxDist = worldDist;
+            }
 
             bool playerHit = Collision.RayPlayers(eye, dir, maxDist, candidates,
                 out int hitId, out _, out Vector3 hitPoint);
