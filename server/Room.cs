@@ -51,6 +51,7 @@ public sealed class Player
     public OccludedShotEvidence OccludedShots;
     public int OccludedShotCount;
     public int OccludedShotAlerts;
+    public AntiCheatProfile AntiCheat { get; set; } = new();
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -251,6 +252,7 @@ public sealed class Room
 
     public void AddPlayer(Player player, float now)
     {
+        player.AntiCheat = new AntiCheatProfile();
         player.JoinedAt = now;
         player.LastInputTime = now;
         player.LastPosTime = now;
@@ -1268,7 +1270,8 @@ public sealed class Room
                     if (p.OccludedShots.Register(occludedTargetId, now))
                     {
                         p.OccludedShotAlerts++;
-                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts}");
+                        p.AntiCheat.Record(AntiCheatSignalKind.RepeatedOccludedShot, occludedTargetId, now, 0.95f);
+                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts} trust={p.AntiCheat.TrustScore}");
                     }
                 }
                 maxDist = worldDist;
