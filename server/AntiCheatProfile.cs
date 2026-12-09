@@ -7,7 +7,8 @@ public enum AntiCheatSignalKind : byte
     ServerMovementViolation = 2,
     ClientIntegrityAdvisory = 3,
     DeviceEnvironmentAdvisory = 4,
-    InvalidInputAdvisory = 5
+    InvalidInputAdvisory = 5,
+    ServerAimViolation = 6
 }
 
 /// <summary>A bounded, session-local evidence record. It is not a permanent account record.</summary>
@@ -73,6 +74,7 @@ public sealed class AntiCheatProfile
                 // dossier until a separate visibility/knowledge signal corroborates it.
                 AntiCheatSignalKind.RepeatedOccludedShot => 0,
                 AntiCheatSignalKind.ServerMovementViolation => 20,
+                AntiCheatSignalKind.ServerAimViolation => 20,
                 _ => 0
             };
         }
