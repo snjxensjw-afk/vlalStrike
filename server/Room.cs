@@ -48,6 +48,10 @@ public sealed class Player
     public bool AimInitialized;
     public float LastAimUpdate;
     public int AimRateClampCount;
+    // Session-local evidence; persistence and trust policy remain owner-managed.
+    public OccludedShotEvidence OccludedShots;
+    public int OccludedShotCount;
+    public int OccludedShotAlerts;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -1243,7 +1247,23 @@ public sealed class Room
             if (pellet == 0) firstDir = dir;
 
             float maxDist = weapon.Distance;
-            if (Map.Bvh.Raycast(eye, dir, maxDist, out float worldDist, out _)) maxDist = worldDist;
+            bool worldBlocked = Map.Bvh.Raycast(eye, dir, maxDist, out float worldDist, out _);
+            if (worldBlocked)
+            {
+                // A target intersected by the same ray beyond the first world
+                // surface is evidence of an attempted wall shot, not a hit.
+                // Inspect only the first pellet so a shotgun trigger counts once.
+                if (pellet == 0 &&
+                    Collision.RayPlayers(eye, dir, weapon.Distance, candidates,
+                        out int occludedTargetId, out float targetDistance, out _) &&
+                    targetDistance > worldDist + 0.15f)
+                {
+                    p.OccludedShotCount++;
+                    if (p.OccludedShots.Register(occludedTargetId, now))
+                        p.OccludedShotAlerts++;
+                }
+                maxDist = worldDist;
+            }
 
             bool playerHit = Collision.RayPlayers(eye, dir, maxDist, candidates,
                 out int hitId, out _, out Vector3 hitPoint);
