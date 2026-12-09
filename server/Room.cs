@@ -1259,7 +1259,10 @@ public sealed class Room
                 {
                     p.OccludedShotCount++;
                     if (p.OccludedShots.Register(occludedTargetId, now))
+                    {
                         p.OccludedShotAlerts++;
+                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts}");
+                    }
                 }
                 maxDist = worldDist;
             }
