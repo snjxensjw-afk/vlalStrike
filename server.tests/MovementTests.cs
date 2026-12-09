@@ -25,6 +25,7 @@ internal static class MovementTests
         Program.AddTest(("server move: standing rest is one skin width above the floor", ServerGroundSkin));
         Program.AddTest(("server move: a wall stops the capsule at its radius", ServerWall));
         Program.AddTest(("server move: a 30 Hz tick moves the same distance as 50 Hz", ServerTickRateIndependent));
+        Program.AddTest(("server room: queued-input movement stays stable at 30 Hz and 50 Hz", RoomTickRateIndependent));
     }
 
     private static MoveConfig Config() => MoveConfig.CreateDefault();
@@ -197,6 +198,57 @@ internal static class MovementTests
 
         float difference = MathF.Abs(fast.Position.Z - slow.Position.Z);
         Check.True(difference < 0.12f, $"30 Hz and 50 Hz paths differ by {difference:F3} m");
+    }
+
+    private static void RoomTickRateIndependent()
+    {
+        float at30Hz = SimulateRoomAtRate(30);
+        float at50Hz = SimulateRoomAtRate(50);
+
+        Check.True(at30Hz > 1f && at50Hz > 1f, "both room tick rates move the player");
+        Check.True(MathF.Abs(at30Hz - at50Hz) < 0.15f,
+            $"room integration differs by {MathF.Abs(at30Hz - at50Hz):F3} m (30 Hz={at30Hz:F3}, 50 Hz={at50Hz:F3})");
+    }
+
+    private static float SimulateRoomAtRate(int tickRate)
+    {
+        using Arena arena = new(GameMode.Tdm, Builder.Flat());
+        Player player = arena.P;
+        PlayerInputQueue queue = PlayerInputs.GetOrCreate(player.Id);
+        queue.Reset();
+
+        try
+        {
+            Vector3 start = player.Position;
+            float frameAccumulator = 0f;
+            uint sequence = 0;
+
+            // Model a 60 Hz client feeding the real Room.Tick integration.
+            // At 30 Hz, two input frames arrive per server tick; at 50 Hz,
+            // the 1/2-frame pattern is distributed over each five-tick window.
+            for (int tick = 0; tick < tickRate * 2; tick++)
+            {
+                queue.BeginTick();
+                frameAccumulator += 60f / tickRate;
+                int frames = (int)MathF.Floor(frameAccumulator + 1e-4f);
+                frameAccumulator -= frames;
+
+                for (int i = 0; i < frames; i++)
+                {
+                    InputAccept accepted = queue.Enqueue(++sequence, 1, 0f, 1f, 0f, 0f, 0);
+                    Check.Eq(InputAccept.Accepted, accepted, "normal-rate client input is accepted");
+                }
+
+                float dt = 1f / tickRate;
+                arena.Step(dt, dt);
+            }
+
+            return player.Position.Z - start.Z;
+        }
+        finally
+        {
+            PlayerInputs.Remove(player.Id);
+        }
     }
 
     // --------------------------------------------------------------- geometry
