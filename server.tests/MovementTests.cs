@@ -246,6 +246,8 @@ internal static class MovementTests
             Check.True(!player.Motor.JumpDone,
                 "the motor records the jump even though the final button state is released");
             Check.True(!player.PendingJumpPress, "the queued jump edge is consumed exactly once");
+            Check.Eq(100, player.AntiCheat.TrustScore,
+                "a legitimate queued jump does not reduce anti-cheat trust");
         }
         finally
         {
@@ -299,6 +301,8 @@ internal static class MovementTests
             }
 
             Check.Eq((uint)120, sequence, "all two seconds of 60 Hz client input were delivered");
+            Check.Eq(100, player.AntiCheat.TrustScore,
+                "ordered burst delivery and packet jitter do not reduce anti-cheat trust");
             return player.Position.Z - start.Z;
         }
         finally
@@ -340,6 +344,8 @@ internal static class MovementTests
                 arena.Step(dt, dt);
             }
 
+            Check.Eq(100, player.AntiCheat.TrustScore,
+                "normal 60 Hz input at varying server tick rates does not reduce anti-cheat trust");
             return player.Position.Z - start.Z;
         }
         finally
