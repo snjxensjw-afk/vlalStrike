@@ -28,6 +28,7 @@ internal static class MovementTests
         Program.AddTest(("server room: queued-input movement stays stable at 30 Hz and 50 Hz", RoomTickRateIndependent));
         Program.AddTest(("server room: bursty queued input preserves movement under packet jitter", RoomInputJitterIndependent));
         Program.AddTest(("server room: a jump tap survives press and release in one input batch", RoomBatchedJumpTap));
+        Program.AddTest(("server room: legal jump and elevated-step traversal do not reduce trust", RoomVerticalPhysicsKeepsTrust));
     }
 
     private static MoveConfig Config() => MoveConfig.CreateDefault();
@@ -248,6 +249,52 @@ internal static class MovementTests
             Check.True(!player.PendingJumpPress, "the queued jump edge is consumed exactly once");
             Check.Eq(100, player.AntiCheat.TrustScore,
                 "a legitimate queued jump does not reduce anti-cheat trust");
+        }
+        finally
+        {
+            PlayerInputs.Remove(player.Id);
+        }
+    }
+
+    private static void RoomVerticalPhysicsKeepsTrust()
+    {
+        using Arena arena = new(GameMode.Tdm, Builder.Stair(0.28f));
+        Player player = arena.P;
+        PlayerInputQueue queue = PlayerInputs.GetOrCreate(player.Id);
+        queue.Reset();
+
+        try
+        {
+            // Exercise the real room/motor path, including a jump and a legal
+            // low step. These vertical transitions are server-simulated and
+            // must not be interpreted as a speed or trust violation.
+            player.Position = new Vector3(0f, 0.08f, 0f);
+            player.Motor = MoveState.Create(player.Position);
+            player.Motor.Grounded = true;
+            player.Motor.HadGround = true;
+            player.Motor.GroundNormal = Vector3.UnitY;
+            player.Motor.GroundAngle = 0f;
+            player.Grounded = true;
+            player.Yaw = 0f;
+
+            uint sequence = 0;
+            for (int tick = 0; tick < 125; tick++)
+            {
+                queue.BeginTick();
+                byte buttons = tick == 0 ? Protocol.BtnJump : (byte)0;
+                Check.Eq(InputAccept.Accepted,
+                    queue.Enqueue(++sequence, 1, 0f, 1f, 0f, 0f, buttons),
+                    "server accepts the ordered movement frame");
+
+                arena.Step(1f / 50f, 1f / 50f);
+            }
+
+            Check.True(player.Position.Z > 3f,
+                $"server motor traverses the low step (z={player.Position.Z:F2})");
+            Check.True(float.IsFinite(player.Position.Y),
+                "jump and step traversal keep vertical position finite");
+            Check.Eq(AntiCheatProfile.InitialTrust, player.AntiCheat.TrustScore,
+                "legal jump and elevated-step traversal do not reduce trust");
         }
         finally
         {
