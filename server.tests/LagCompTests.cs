@@ -22,6 +22,7 @@ internal static class LagCompTests
         Program.AddTest(("hitreg: history rewinds to the right moment and never past its ends", HistoryWindow));
         Program.AddTest(("hitreg: a respawn or teleport wipes the history, a rewound body cannot be hit at the old spot", HistoryResetsOnTeleport));
         Program.AddTest(("hitreg: the rewind window is the client render delay plus the measured trip", RewindWindow));
+        Program.AddTest(("hitreg: invalid history samples are ignored and invalid rewind times use newest sample", InvalidHistoryInputs));
     }
 
     /// <summary>
@@ -129,6 +130,21 @@ internal static class LagCompTests
         // Respawn goes through the same guard: a backwards clock also resets.
         h.Record(9f, new Vector3(-5f, 0f, 0f), true);
         Check.Eq(1, h.Count, "history restarts when time jumps backwards");
+    }
+
+    private static void InvalidHistoryInputs()
+    {
+        PositionHistory h = new();
+        Vector3 trusted = new(2f, 3f, 4f);
+        h.Record(1f, trusted, true);
+
+        h.Record(float.NaN, new Vector3(9f, 9f, 9f), false);
+        h.Record(2f, new Vector3(float.PositiveInfinity, 0f, 0f), false);
+        Check.Eq(1, h.Count, "invalid time and non-finite position do not enter the history");
+        Check.Near(2f, h.At(float.NaN, Vector3.Zero).X, 1e-4f,
+            "NaN rewind time falls back to newest trusted position");
+        Check.Near(2f, h.At(float.PositiveInfinity, Vector3.Zero).X, 1e-4f,
+            "infinite rewind time falls back to newest trusted position");
     }
 
     private static void RewindWindow()
