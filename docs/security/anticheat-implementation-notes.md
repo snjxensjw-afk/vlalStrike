@@ -10,9 +10,9 @@
 
 ## Current implementation
 
-- Repeated occluded-shot evidence contributes 20 trust points per server-confirmed alert, after the detector's four-shot same-target evidence window.
-- Permanent-action eligibility requires corroboration from two independent server-side detector categories; repeating one heuristic alone cannot qualify.
-- Strong server movement evidence has a reserved signal type but is not yet connected to a movement detector.
+- Repeated occluded-shot evidence is retained as advisory suspicion after the detector's four-shot same-target evidence window, but currently contributes zero trust penalty because legitimate blind fire cannot be ruled out from this signal alone.
+- Permanent-action eligibility requires at least five strong server-side signals from two independent detector categories; repeating one heuristic alone cannot qualify. The current wall-shot signal is advisory and does not count as a strong signal.
+- Strong server movement evidence has a reserved signal type but is not yet connected to a movement detector. Therefore the trust model is deliberately fail-closed and cannot currently qualify an account for a permanent action.
 - Client detector, device environment, and rejected-input events are recorded as advisory evidence with zero trust penalty.
 - Evidence history is capped at 64 entries per session; the total counter remains available for diagnostics.
 - The Android environment probe checks build fingerprints/properties and a small set of common su file paths. It is heuristic, not root attestation.
