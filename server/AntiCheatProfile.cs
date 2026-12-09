@@ -8,7 +8,8 @@ public enum AntiCheatSignalKind : byte
     ClientIntegrityAdvisory = 3,
     DeviceEnvironmentAdvisory = 4,
     InvalidInputAdvisory = 5,
-    ServerAimViolation = 6
+    ServerAimViolation = 6,
+    ServerProtocolViolation = 7
 }
 
 /// <summary>A bounded, session-local evidence record. It is not a permanent account record.</summary>
@@ -55,8 +56,8 @@ public sealed class AntiCheatProfile
     public IReadOnlyCollection<AntiCheatEvidence> Evidence => _evidence.ToArray();
 
     /// <summary>
-    /// Records a signal. High-confidence server movement/aim violations may
-    /// reduce trust; permanent-action eligibility still requires multiple
+    /// Records a signal. High-confidence server movement and repeated server-protocol
+    /// violations may reduce trust; permanent-action eligibility still requires multiple
     /// detector categories. Occluded shots remain advisory because blind fire
     /// cannot be distinguished from wallhack use by this signal alone.
     /// </summary>
@@ -96,6 +97,7 @@ public sealed class AntiCheatProfile
                 AntiCheatSignalKind.RepeatedOccludedShot => 0,
                 AntiCheatSignalKind.ServerMovementViolation => 20,
                 AntiCheatSignalKind.ServerAimViolation => 20,
+                AntiCheatSignalKind.ServerProtocolViolation => 20,
                 _ => 0
             };
         }
