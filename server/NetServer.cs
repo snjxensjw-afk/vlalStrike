@@ -191,6 +191,17 @@ public sealed class NetServer
             }
             byte type = reader.GetByte();
             bool recognizedPacket = true;
+            bool payloadShapeValid = type switch
+            {
+                Protocol.CInput => reader.AvailableBytes == Protocol.InputBodySize,
+                Protocol.CPos => reader.AvailableBytes == Protocol.LegacyPosBodySize,
+                Protocol.CSelectWeapon => reader.AvailableBytes == 5,
+                Protocol.CTeam => reader.AvailableBytes == 1,
+                Protocol.CPing => reader.AvailableBytes == sizeof(float),
+                Protocol.CRoomList or Protocol.CLeaveRoom or Protocol.CProfile or Protocol.CWeaponQuery =>
+                    reader.AvailableBytes == 0,
+                _ => true
+            };
             switch (type)
             {
                 case Protocol.CHello:
@@ -255,7 +266,7 @@ public sealed class NetServer
             // Only a recognized packet whose complete payload was consumed is
             // valid activity. Unknown packets and truncated/overlong payloads
             // must not keep an otherwise idle session alive.
-            if (recognizedPacket && reader.AvailableBytes == 0)
+            if (recognizedPacket && payloadShapeValid && reader.AvailableBytes == 0)
                 session.LastPacketAt = now;
         }
         catch (Exception ex)
