@@ -158,7 +158,7 @@ public sealed class MapGeometry
                     s.Center = ReadVec3(br);
                     s.Size = ReadVec3(br);
                     if (!IsFinite(s.Center) || !IsFinite(s.Size) ||
-                        s.Size.X <= 0f || s.Size.Y <= 0f || s.Size.Z <= 0f)
+                        s.Size.X < 0f || s.Size.Y < 0f || s.Size.Z < 0f)
                         throw new InvalidDataException("invalid box dimensions for collider " + i + " in " + path);
                     break;
                 case ShapeType.Sphere:
@@ -173,7 +173,7 @@ public sealed class MapGeometry
                     s.Height = br.ReadSingle();
                     s.Direction = br.ReadInt32();
                     if (!IsFinite(s.Center) || !float.IsFinite(s.Radius) || !float.IsFinite(s.Height) ||
-                        s.Radius <= 0f || s.Height < s.Radius * 2f || s.Direction < 0 || s.Direction > 2)
+                        s.Radius <= 0f || s.Height <= 0f || s.Direction < 0 || s.Direction > 2)
                         throw new InvalidDataException("invalid capsule dimensions for collider " + i + " in " + path);
                     break;
                 case ShapeType.Mesh:
