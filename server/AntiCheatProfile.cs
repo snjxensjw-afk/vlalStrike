@@ -45,9 +45,9 @@ public sealed class AntiCheatProfile
     public IReadOnlyCollection<AntiCheatEvidence> Evidence => _evidence.ToArray();
 
     /// <summary>
-    /// Records a signal. Only repeated, server-verified obstruction evidence
-    /// and future server movement violations can reduce trust. Client/device
-    /// reports and malformed packets are advisory only.
+    /// Records a signal. Only independently corroborated, high-confidence
+    /// server evidence may reduce trust. Occluded shots are currently advisory:
+    /// the server cannot distinguish wallhack use from legitimate blind fire.
     /// </summary>
     public bool Record(AntiCheatSignalKind kind, int subjectId, float now, float confidence)
     {
@@ -69,7 +69,9 @@ public sealed class AntiCheatProfile
         {
             penalty = kind switch
             {
-                AntiCheatSignalKind.RepeatedOccludedShot => 20,
+                // A blocked shot can be legitimate blind fire; keep it in the
+                // dossier until a separate visibility/knowledge signal corroborates it.
+                AntiCheatSignalKind.RepeatedOccludedShot => 0,
                 AntiCheatSignalKind.ServerMovementViolation => 20,
                 _ => 0
             };
