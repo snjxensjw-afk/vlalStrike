@@ -429,10 +429,11 @@ public sealed class Room
 
                 if (input != null)
                 {
-                    // v7: the client only sends controls. Every accepted frame
-                    // is simulated here with the client dt, so position, speed
-                    // and gravity stay server-owned. No frames this tick means
-                    // "keep the last controls" (packet jitter), never a reset.
+                    // v7: the client only sends controls. Accepted frames update
+                    // the latest control state; movement advances exclusively on
+                    // server tick time through the shared fixed-step motor. Client
+                    // dt is telemetry only. No frames this tick means "keep the
+                    // last controls" (packet jitter), never a reset.
                     p.PosDriven = false;
                     int frames = input.Drain(_inputFrames, PlayerInputQueue.MaxPerTick);
                     float requestedYaw = p.Yaw;
