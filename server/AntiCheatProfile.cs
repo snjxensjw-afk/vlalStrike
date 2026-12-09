@@ -13,8 +13,11 @@ public enum AntiCheatSignalKind : byte
 
 /// <summary>A bounded, session-local evidence record. It is not a permanent account record.</summary>
 public readonly record struct AntiCheatEvidence(
+    long EventId,
+    string DetectorVersion,
     AntiCheatSignalKind Kind,
     int SubjectId,
+    int MatchId,
     float Timestamp,
     float Confidence,
     int TrustPenalty,
@@ -32,16 +35,19 @@ public sealed class AntiCheatProfile
     public const int DeduplicationCapacity = 256;
     public const float DuplicateWindowSeconds = 1.5f;
     public const float StrongEvidenceConfidence = 0.85f;
+    public const string CurrentDetectorVersion = "1.0.0";
 
     private readonly Queue<AntiCheatEvidence> _evidence = new();
     private readonly Dictionary<(AntiCheatSignalKind Kind, int SubjectId), float> _lastRecorded = new();
     private readonly Queue<(AntiCheatSignalKind Kind, int SubjectId)> _deduplicationOrder = new();
     private readonly HashSet<AntiCheatSignalKind> _strongSignalKinds = new();
+    private long _nextEventId;
 
     public int TrustScore { get; private set; } = InitialTrust;
     public int TotalEvidenceCount { get; private set; }
     public int StrongEvidenceCount { get; private set; }
     public int DeduplicationEntryCount => _lastRecorded.Count;
+    public long LastEventId => _nextEventId;
     // Require corroboration from at least two independent server-side detector
     // categories. Repeating one heuristic alone can never qualify an account.
     public bool PermanentActionEligible => TrustScore == 0 && StrongEvidenceCount >= 5 && _strongSignalKinds.Count >= 2;
@@ -54,9 +60,9 @@ public sealed class AntiCheatProfile
     /// detector categories. Occluded shots remain advisory because blind fire
     /// cannot be distinguished from wallhack use by this signal alone.
     /// </summary>
-    public bool Record(AntiCheatSignalKind kind, int subjectId, float now, float confidence)
+    public bool Record(AntiCheatSignalKind kind, int subjectId, float now, float confidence, int matchId = 0)
     {
-        if (!Enum.IsDefined(kind) || subjectId < 0 ||
+        if (!Enum.IsDefined(kind) || subjectId < 0 || matchId < 0 ||
             !float.IsFinite(now) || now < 0f ||
             !float.IsFinite(confidence) || confidence < 0f || confidence > 1f)
             return false;
@@ -101,7 +107,7 @@ public sealed class AntiCheatProfile
             TrustScore = Math.Max(0, TrustScore - penalty);
         }
 
-        var item = new AntiCheatEvidence(kind, subjectId, now, confidence, penalty, TrustScore);
+        var item = new AntiCheatEvidence(++_nextEventId, CurrentDetectorVersion, kind, subjectId, matchId, now, confidence, penalty, TrustScore);
         if (_evidence.Count == EvidenceCapacity)
             _evidence.Dequeue();
         _evidence.Enqueue(item);
@@ -116,6 +122,7 @@ public sealed class AntiCheatProfile
         _lastRecorded.Clear();
         _deduplicationOrder.Clear();
         _strongSignalKinds.Clear();
+        _nextEventId = 0;
         TrustScore = InitialTrust;
         TotalEvidenceCount = 0;
         StrongEvidenceCount = 0;
