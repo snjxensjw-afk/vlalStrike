@@ -14,6 +14,7 @@ internal static class AntiCheatProfileTests
         Program.AddTest(("anticheat: duplicate and out-of-order evidence is rejected", DuplicateAndOutOfOrderEvidenceRejected));
         Program.AddTest(("anticheat: reset clears all session evidence and trust state", ResetClearsSessionState));
         Program.AddTest(("anticheat: deduplication index remains bounded", DeduplicationIndexBounded));
+        Program.AddTest(("anticheat: evidence has ordered ids, detector version and match context", EvidenceCarriesStableProvenance));
     }
 
     private static void ClientWarningsAreAdvisory()
@@ -112,6 +113,33 @@ internal static class AntiCheatProfileTests
             throw new Exception("deduplication index exceeded its configured bound");
         if (profile.Evidence.Count != AntiCheatProfile.EvidenceCapacity)
             throw new Exception("evidence ring did not retain its configured capacity");
+    }
+
+    private static void EvidenceCarriesStableProvenance()
+    {
+        AntiCheatProfile profile = new();
+        if (!profile.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, 0, 1f, 0.5f, matchId: 42))
+            throw new Exception("first evidence event should be recorded");
+        if (!profile.Record(AntiCheatSignalKind.ServerMovementViolation, 0, 3f, 1f, matchId: 42))
+            throw new Exception("second evidence event should be recorded");
+
+        AntiCheatEvidence first = default;
+        AntiCheatEvidence second = default;
+        int count = 0;
+        foreach (AntiCheatEvidence item in profile.Evidence)
+        {
+            if (count == 0) first = item;
+            else if (count == 1) second = item;
+            count++;
+        }
+
+        if (count != 2 || first.EventId != 1 || second.EventId != 2)
+            throw new Exception("evidence event ids must be unique and strictly increasing within a session");
+        if (first.DetectorVersion != AntiCheatProfile.CurrentDetectorVersion ||
+            second.DetectorVersion != AntiCheatProfile.CurrentDetectorVersion)
+            throw new Exception("evidence must identify the detector policy version");
+        if (first.MatchId != 42 || second.MatchId != 42 || profile.LastEventId != 2)
+            throw new Exception("evidence must retain match context and last event id");
     }
 
     private static void ResetClearsSessionState()
