@@ -1443,6 +1443,7 @@ internal static class Program
         int triggerMeshTris = 0;
         int convexShapes = 0;
         List<string> problems = new();
+        List<string> grazingProblems = new();
 
         foreach (JsonElement e in manifest.RootElement.GetProperty("maps").EnumerateArray())
         {
@@ -1516,6 +1517,16 @@ internal static class Program
                     if (delta > grazingMax) grazingMax = delta;
                     if (delta <= 1e-3f) continue;
                     grazingOver++;
+                    if (grazingProblems.Count < 8)
+                    {
+                        Vector3 unityPoint = ReadVec(ray.GetProperty("p"));
+                        grazingProblems.Add(label + ": Unity '" + ray.GetProperty("n").GetString() +
+                            "' d=" + expectedDistance.ToString("F4") + ", server " +
+                            Describe(map, origin, direction, maxDistance) +
+                            ", delta=" + delta.ToString("F4") + " m, |cos|=" + cosine.ToString("E3") +
+                            ", point-plane gap=" + (PlaneGap(map, unityPoint) * 1e6f).ToString("F1") +
+                            " um, o=" + origin + " d=" + direction);
+                    }
                 }
 
                 if (problems.Count < 8)
@@ -1544,6 +1555,7 @@ internal static class Program
                           ", over 1 mm: " + grazingOver + ", maxDelta=" + grazingMax.ToString("E3") + " m");
         Console.WriteLine("     dumps: triggerMeshes=" + triggerMeshShapes + " triggerMeshTris=" + triggerMeshTris +
                           " convexMeshes=" + convexShapes);
+        foreach (string issue in grazingProblems) Console.WriteLine("       grazing detail: " + issue);
         Check.True(maps > 0 && totalRays > 0, "no ray probes to compare");
         Check.True(hitMismatch == 0, hitMismatch + " rays disagree on hit/miss: " + string.Join(" | ", problems));
         Check.True(solidOver == 0, solidOver + " rays differ by more than 1e-3 m, max " + solidMax.ToString("E3") +
