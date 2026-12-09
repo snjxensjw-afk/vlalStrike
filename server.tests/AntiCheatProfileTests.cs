@@ -13,6 +13,7 @@ internal static class AntiCheatProfileTests
         Program.AddTest(("anticheat: evidence history is bounded", EvidenceHistoryBounded));
         Program.AddTest(("anticheat: duplicate and out-of-order evidence is rejected", DuplicateAndOutOfOrderEvidenceRejected));
         Program.AddTest(("anticheat: reset clears all session evidence and trust state", ResetClearsSessionState));
+        Program.AddTest(("anticheat: deduplication index remains bounded", DeduplicationIndexBounded));
     }
 
     private static void ClientWarningsAreAdvisory()
@@ -96,6 +97,21 @@ internal static class AntiCheatProfileTests
             throw new Exception("out-of-order signal should be rejected");
         if (profile.TrustScore != 80 || profile.StrongEvidenceCount != 1 || profile.TotalEvidenceCount != 1)
             throw new Exception("duplicate or out-of-order signal changed trust/evidence counters");
+    }
+
+    private static void DeduplicationIndexBounded()
+    {
+        AntiCheatProfile profile = new();
+        for (int i = 0; i < AntiCheatProfile.DeduplicationCapacity + 100; i++)
+        {
+            if (!profile.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, i + 1, i + 1f, 0.5f))
+                throw new Exception("unique advisory evidence should be recorded");
+        }
+
+        if (profile.DeduplicationEntryCount > AntiCheatProfile.DeduplicationCapacity)
+            throw new Exception("deduplication index exceeded its configured bound");
+        if (profile.Evidence.Count != AntiCheatProfile.EvidenceCapacity)
+            throw new Exception("evidence ring did not retain its configured capacity");
     }
 
     private static void ResetClearsSessionState()
