@@ -556,7 +556,7 @@ public sealed class NetServer
 
         // Rejected/bursty input is diagnostic only: packet jitter and client
         // compatibility issues must never lower a player's trust score.
-        session.Player.AntiCheat.Record(AntiCheatSignalKind.InvalidInputAdvisory, (int)result, now, 0.5f);
+        session.Player.AntiCheat.Record(AntiCheatSignalKind.InvalidInputAdvisory, (int)result, now, 0.5f, session.Room.Id);
 
         if (_config.Verbose && now - session.LastInputDropLog >= 1f)
         {
@@ -618,9 +618,9 @@ public sealed class NetServer
         if (session.Player != null)
         {
             if (text.StartsWith("ac:device:", StringComparison.Ordinal))
-                session.Player.AntiCheat.Record(AntiCheatSignalKind.DeviceEnvironmentAdvisory, 0, now, 0.5f);
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.DeviceEnvironmentAdvisory, 0, now, 0.5f, session.Room?.Id ?? 0);
             else if (text.StartsWith("ac:detector:", StringComparison.Ordinal))
-                session.Player.AntiCheat.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, 0, now, 0.5f);
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, 0, now, 0.5f, session.Room?.Id ?? 0);
         }
         // Never let a client write pages into the console or forge extra log lines.
         if (text.Length > 200) text = text[..200];
