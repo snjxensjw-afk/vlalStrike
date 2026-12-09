@@ -7,8 +7,8 @@ internal static class AntiCheatProfileTests
     public static void Register()
     {
         Program.AddTest(("anticheat: client/device warnings never reduce server trust", ClientWarningsAreAdvisory));
-        Program.AddTest(("anticheat: repeated server wall-shot evidence reduces trust and deduplicates bursts", ServerEvidenceReducesTrust));
-        Program.AddTest(("anticheat: trust reaches zero without issuing a temporary action", ZeroTrustIsPermanentActionEligible));
+        Program.AddTest(("anticheat: wall-shot suspicion is recorded but never lowers trust alone", WallShotEvidenceIsAdvisory));
+        Program.AddTest(("anticheat: independent strong server evidence is required for permanent-action eligibility", ZeroTrustIsPermanentActionEligible));
         Program.AddTest(("anticheat: invalid evidence values are rejected", InvalidEvidenceRejected));
         Program.AddTest(("anticheat: evidence history is bounded", EvidenceHistoryBounded));
     }
@@ -26,19 +26,17 @@ internal static class AntiCheatProfileTests
             throw new Exception("untrusted client/device/network signals must not lower trust");
     }
 
-    private static void ServerEvidenceReducesTrust()
+    private static void WallShotEvidenceIsAdvisory()
     {
         AntiCheatProfile profile = new();
-        if (!profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 17, 1f, 0.95f))
-            throw new Exception("first server evidence was not recorded");
-        if (profile.TrustScore != 80)
-            throw new Exception("one strong server event must deduct 20 trust points");
-        if (profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 17, 1.5f, 0.95f))
-            throw new Exception("same target evidence inside duplicate window must be deduplicated");
-        if (!profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 17, 3f, 0.95f))
-            throw new Exception("same target evidence after duplicate window should be accepted");
-        if (profile.TrustScore != 60 || profile.StrongEvidenceCount != 2)
-            throw new Exception("trust/evidence counters are inconsistent");
+        if (!profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 17, 1f, 0.65f))
+            throw new Exception("wall-shot suspicion should be retained in the dossier");
+        if (!profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 17, 3f, 0.65f))
+            throw new Exception("later wall-shot suspicion should be retained");
+        if (profile.TrustScore != AntiCheatProfile.InitialTrust || profile.StrongEvidenceCount != 0)
+            throw new Exception("occluded shots alone must not reduce trust without corroboration");
+        if (profile.Evidence.Count != 2)
+            throw new Exception("wall-shot evidence was not retained");
     }
 
     private static void ZeroTrustIsPermanentActionEligible()
@@ -51,12 +49,12 @@ internal static class AntiCheatProfileTests
 
         AntiCheatProfile corroborated = new();
         for (int i = 0; i < 3; i++)
-            corroborated.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 1, i * 2f + 1f, 1f);
+            corroborated.Record(AntiCheatSignalKind.ServerMovementViolation, i + 1, i * 2f + 1f, 1f);
         for (int i = 0; i < 2; i++)
-            corroborated.Record(AntiCheatSignalKind.ServerMovementViolation, i + 20, i * 2f + 7f, 1f);
+            corroborated.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 20, i * 2f + 7f, 0.95f);
 
         if (corroborated.TrustScore != 0 || !corroborated.PermanentActionEligible)
-            throw new Exception("zero trust plus five strong signals from two server detector categories should qualify");
+            throw new Exception("zero trust plus five strong signals from two independent server detector categories should qualify");
         // This profile deliberately exposes eligibility only. It never kicks,
         // bans, writes a database row, or creates a temporary ban itself.
     }
