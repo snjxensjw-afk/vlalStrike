@@ -138,7 +138,7 @@ internal static class Program
         // Wraparound uses the shortest angular path, not a 359-degree turn.
         a.Now += 0.1f;
         a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 359f, 12f, 0, a.Now);
-        Check.True(AimRules.AngularDistance(p.Yaw, 359f) <= 180f, "yaw wraparound remains normalized");
+        Check.Near(359f, p.Yaw, 0.02f, "yaw wraparound takes the short path");
     }
 
     private static void AmmoSpawnLoadout()
