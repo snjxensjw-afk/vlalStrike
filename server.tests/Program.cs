@@ -111,6 +111,7 @@ internal static class Program
         MoveTests.Register();
         MovementTests.Register();
         LagCompTests.Register();
+        BvhRaycastTests.Register();
         SpreadTests.Register();
         WeaponUpgradeTests.Register();
         AntiCheatProfileTests.Register();
