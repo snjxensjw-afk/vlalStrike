@@ -29,6 +29,7 @@ internal static class MovementTests
         Program.AddTest(("server room: bursty queued input preserves movement under packet jitter", RoomInputJitterIndependent));
         Program.AddTest(("server room: a jump tap survives press and release in one input batch", RoomBatchedJumpTap));
         Program.AddTest(("server room: legal jump and elevated-step traversal do not reduce trust", RoomVerticalPhysicsKeepsTrust));
+        Program.AddTest(("server room: diagonal maximum input and held jump remain server-bounded", RoomDiagonalInputAndHeldJumpStayBounded));
         Program.AddTest(("server input: an impossible sequence jump is dropped without poisoning the session", InputSequenceJumpCannotPoisonQueue));
     }
 
@@ -322,6 +323,57 @@ internal static class MovementTests
             "the sequence-jump diagnostic counter increments exactly once");
         Check.Eq((long)1, queue.DroppedTotal,
             "the aggregate drop counter includes sequence jumps");
+    }
+
+
+    private static void RoomDiagonalInputAndHeldJumpStayBounded()
+    {
+        using Arena arena = new(GameMode.Tdm, Builder.Flat());
+        Player player = arena.P;
+        PlayerInputQueue queue = PlayerInputs.GetOrCreate(player.Id);
+        queue.Reset();
+
+        try
+        {
+            // Start from a known grounded motor state, then drive the actual
+            // Room -> input queue -> shared motor path with diagonal full-scale
+            // controls and a continuously held jump button.
+            player.Position = new Vector3(0f, 0.08f, 0f);
+            player.Motor = MoveState.Create(player.Position);
+            player.Motor.Grounded = true;
+            player.Motor.HadGround = true;
+            player.Motor.GroundNormal = Vector3.UnitY;
+            player.Motor.GroundAngle = 0f;
+            player.Grounded = true;
+
+            uint sequence = 0;
+            for (int tick = 0; tick < 125; tick++)
+            {
+                queue.BeginTick();
+                Check.Eq(InputAccept.Accepted,
+                    queue.Enqueue(++sequence, 1, 4f, 4f, 0f, 0f, Protocol.BtnJump),
+                    "server accepts bounded diagonal movement input");
+
+                arena.Step(1f / 50f, 1f / 50f);
+
+                float horizontal = MathF.Sqrt(
+                    player.Velocity.X * player.Velocity.X +
+                    player.Velocity.Z * player.Velocity.Z);
+                Check.True(float.IsFinite(horizontal) && horizontal <= 9.01f,
+                    $"server motor keeps horizontal speed bounded (speed={horizontal:F3} m/s)");
+                Check.True(float.IsFinite(player.Position.Y),
+                    "held jump keeps vertical position finite");
+            }
+
+            Check.True(player.Grounded,
+                "holding jump cannot repeatedly launch the player after the initial jump");
+            Check.Eq(AntiCheatProfile.InitialTrust, player.AntiCheat.TrustScore,
+                "legal diagonal input and a held jump do not reduce trust");
+        }
+        finally
+        {
+            PlayerInputs.Remove(player.Id);
+        }
     }
 
     private static void RoomInputJitterIndependent()
