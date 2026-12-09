@@ -31,6 +31,7 @@ This document provides **100% coverage of the planned protection-barrier invento
 ## Current verified checkpoint
 
 - Server security workflow for commit `e995cbaff0cff8ecbd357a062e7742adec03ee61`: build succeeded and server regression suite succeeded.
+- Workflow run `48344473723` completed successfully for commit `bf8fc0b9d407be83603d439bccaac69853643eb3`; this predates the later packet-validation and regression-test changes, so the current branch head still requires a fresh CI run.
 - The added room-level vertical movement test is present in `server.tests/MovementTests.cs`.
 - A second room-level regression now exercises full-scale diagonal input and a continuously held jump through the real input-queue and server-motor path; it asserts bounded horizontal speed, finite vertical state, no repeated jump launch, and unchanged trust.
 - Network idle activity is now refreshed only by recognized packets with complete payloads; fixed-size packet lengths are checked before dispatch, and a regression sends unknown and truncated input packets to verify they cannot keep an idle player connected.
