@@ -717,8 +717,9 @@ public sealed class Room
 
     public void Respawn(Player p, float now)
     {
-        // Кадры, накопленные до смерти, не должны проигрываться после спавна.
+        // Neither queued input nor pre-death positions may leak into the new life.
         PlayerInputs.Find(p.Id)?.Clear();
+        p.History.Clear();
         p.Alive = true;
         p.Velocity = Vector3.Zero;
         p.SpawnProtect = now + 2f;
