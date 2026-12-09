@@ -23,7 +23,7 @@ public struct OccludedShotEvidence
 
     public bool Register(int targetId, float now)
     {
-        if (targetId <= 0 || !float.IsFinite(now)) return false;
+        if (targetId <= 0 || !float.IsFinite(now) || now < 0f) return false;
 
         if (_targetId != targetId || _count == 0 || now < _startedAt ||
             now - _startedAt > WindowSeconds)
