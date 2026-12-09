@@ -13,6 +13,7 @@ internal static class MapGeometryTests
         Program.AddTest(("map geometry: singular transforms are rejected instead of becoming identity", SingularTransformRejected));
         Program.AddTest(("map geometry: invalid primitive dimensions are rejected", InvalidDimensionsRejected));
         Program.AddTest(("map geometry: mesh indices outside the vertex array are rejected", InvalidMeshIndicesRejected));
+        Program.AddTest(("map geometry: non-finite physics metadata is rejected", InvalidPhysicsMetadataRejected));
     }
 
     private static void ValidBoxLoads()
@@ -57,13 +58,22 @@ internal static class MapGeometryTests
         Check.True(ThrowsInvalidData(path), "out-of-range mesh index must reject the map");
     }
 
+    private static void InvalidPhysicsMetadataRejected()
+    {
+        string path = WriteFixture("invalid-gravity", ShapeType.Box, Matrix4x4.Identity,
+            bw => { WriteVec3(bw, Vector3.Zero); WriteVec3(bw, new Vector3(2f)); },
+            invalidGravity: true);
+        Check.True(ThrowsInvalidData(path), "non-finite gravity must reject the map");
+    }
+
     private static bool ThrowsInvalidData(string path)
     {
         try { MapGeometry.TryLoad(path); return false; }
         catch (InvalidDataException) { return true; }
     }
 
-    private static string WriteFixture(string name, ShapeType type, Matrix4x4 matrix, Action<BinaryWriter> writeShape)
+    private static string WriteFixture(string name, ShapeType type, Matrix4x4 matrix,
+        Action<BinaryWriter> writeShape, bool invalidGravity = false)
     {
         string path = Path.Combine(Program.TempRoot, name + ".geom");
         using (MemoryStream compressed = new())
@@ -74,7 +84,9 @@ internal static class MapGeometryTests
                 bw.Write(Encoding.ASCII.GetBytes(MapGeometry.Magic));
                 bw.Write(MapGeometry.FormatVersion);
                 bw.Write("Test"); bw.Write("Others"); bw.Write("default"); bw.Write("fixture");
-                WriteVec3(bw, new Vector3(0f, -9.81f, 0f));
+                WriteVec3(bw, invalidGravity
+                    ? new Vector3(float.NaN, -9.81f, 0f)
+                    : new Vector3(0f, -9.81f, 0f));
                 bw.Write(0.01f);
                 bw.Write(6);
                 bw.Write(1f / 30f);
