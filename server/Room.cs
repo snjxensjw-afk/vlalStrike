@@ -1270,7 +1270,7 @@ public sealed class Room
                     if (p.OccludedShots.Register(occludedTargetId, now))
                     {
                         p.OccludedShotAlerts++;
-                        p.AntiCheat.Record(AntiCheatSignalKind.RepeatedOccludedShot, occludedTargetId, now, 0.95f);
+                        p.AntiCheat.Record(AntiCheatSignalKind.RepeatedOccludedShot, occludedTargetId, now, 0.65f);
                         Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts} trust={p.AntiCheat.TrustScore}");
                     }
                 }
