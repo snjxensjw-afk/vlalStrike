@@ -934,6 +934,11 @@ public sealed class Room
         float horizontal = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z);
         if (horizontal > MaxHorizontal)
         {
+            // This threshold is above the shared motor's documented terminal
+            // speed. Record only a server-simulated invariant violation; packet
+            // jitter, input rate, aim sensitivity and client device telemetry do
+            // not enter this detector. The profile deduplicates this category.
+            p.AntiCheat.Record(AntiCheatSignalKind.ServerMovementViolation, 0, now, 0.90f);
             float scale = MaxHorizontal / horizontal;
             p.Velocity.X *= scale;
             p.Velocity.Z *= scale;
