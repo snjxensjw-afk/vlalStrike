@@ -11,7 +11,9 @@ public enum InputAccept : byte
     /// <summary>Ring buffer full: the server is not keeping up.</summary>
     Full = 3,
     /// <summary>Non-finite move or angle.</summary>
-    Invalid = 4
+    Invalid = 4,
+    /// <summary>Sequence advanced too far to be a plausible live input stream.</summary>
+    SequenceJump = 5
 }
 
 /// <summary>One accepted client frame, already clamped for simulation.</summary>
@@ -57,6 +59,10 @@ public sealed class PlayerInputQueue
 {
     public const int Capacity = 256;
     public const int MaxPerTick = 8;
+    // At 60 input frames/s this tolerates over a minute of missing frames,
+    // far beyond the server's 2 s input-loss takeover, without accepting a
+    // forged uint.MaxValue sequence that would poison the session forever.
+    public const uint MaxSequenceAdvance = 4096;
     public const byte MinDtTicks = 1;
     public const byte MaxDtTicks = 4;
 
@@ -76,8 +82,9 @@ public sealed class PlayerInputQueue
     public long DroppedOverRate { get; private set; }
     public long DroppedFull { get; private set; }
     public long DroppedInvalid { get; private set; }
+    public long DroppedSequenceJump { get; private set; }
 
-    public long DroppedTotal => DroppedStale + DroppedOverRate + DroppedFull + DroppedInvalid;
+    public long DroppedTotal => DroppedStale + DroppedOverRate + DroppedFull + DroppedInvalid + DroppedSequenceJump;
 
     /// <summary>Called once per server tick, before Drain.</summary>
     public void BeginTick() => _acceptedThisTick = 0;
@@ -97,6 +104,15 @@ public sealed class PlayerInputQueue
         {
             DroppedStale++;
             return InputAccept.Stale;
+        }
+
+        // A single forged sequence jump must not advance LastAccepted and
+        // permanently reject every later legitimate frame. A 4096-frame gap
+        // is already much longer than the server's input-loss takeover window.
+        if (seq - LastAccepted > MaxSequenceAdvance)
+        {
+            DroppedSequenceJump++;
+            return InputAccept.SequenceJump;
         }
 
         if (_acceptedThisTick >= MaxPerTick)
@@ -198,6 +214,7 @@ public sealed class PlayerInputQueue
         DroppedOverRate = 0;
         DroppedFull = 0;
         DroppedInvalid = 0;
+        DroppedSequenceJump = 0;
     }
 }
 
