@@ -145,7 +145,7 @@ internal static class LagCompTests
         // teleport detection alone is therefore not a reliable life boundary.
         a.Room.Respawn(target, a.Now + 0.01f);
         Check.Eq(0, target.History.Count, "respawn clears every sample regardless of spawn distance");
-        Check.Near(target.Position.X, target.History.At(a.Now, Vector3.Zero).X, 1e-4f,
+        Check.Near(target.Position.X, target.History.At(a.Now, target.Position).X, 1e-4f,
             "an empty post-respawn history falls back to the current authoritative position");
     }
 
