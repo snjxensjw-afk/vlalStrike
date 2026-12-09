@@ -112,6 +112,7 @@ internal static class Program
         MovementTests.Register();
         LagCompTests.Register();
         BvhRaycastTests.Register();
+        MapGeometryTests.Register();
         SpreadTests.Register();
         WeaponUpgradeTests.Register();
         AntiCheatProfileTests.Register();
