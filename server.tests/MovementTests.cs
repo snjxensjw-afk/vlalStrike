@@ -29,6 +29,7 @@ internal static class MovementTests
         Program.AddTest(("server room: bursty queued input preserves movement under packet jitter", RoomInputJitterIndependent));
         Program.AddTest(("server room: a jump tap survives press and release in one input batch", RoomBatchedJumpTap));
         Program.AddTest(("server room: legal jump and elevated-step traversal do not reduce trust", RoomVerticalPhysicsKeepsTrust));
+        Program.AddTest(("server input: an impossible sequence jump is dropped without poisoning the session", InputSequenceJumpCannotPoisonQueue));
     }
 
     private static MoveConfig Config() => MoveConfig.CreateDefault();
@@ -300,6 +301,27 @@ internal static class MovementTests
         {
             PlayerInputs.Remove(player.Id);
         }
+    }
+
+    private static void InputSequenceJumpCannotPoisonQueue()
+    {
+        PlayerInputQueue queue = new();
+        Check.Eq(InputAccept.Accepted,
+            queue.Enqueue(1, 1, 0f, 0f, 0f, 0f, 0),
+            "the initial ordered frame is accepted");
+
+        Check.Eq(InputAccept.SequenceJump,
+            queue.Enqueue(uint.MaxValue, 1, 0f, 0f, 0f, 0f, 0),
+            "an implausible forward sequence jump is rejected");
+        Check.Eq((uint)1, queue.LastAccepted,
+            "a rejected sequence jump must not advance the accepted sequence");
+        Check.Eq(InputAccept.Accepted,
+            queue.Enqueue(2, 1, 0f, 0f, 0f, 0f, 0),
+            "the next legitimate frame remains acceptable");
+        Check.Eq((long)1, queue.DroppedSequenceJump,
+            "the sequence-jump diagnostic counter increments exactly once");
+        Check.Eq((long)1, queue.DroppedTotal,
+            "the aggregate drop counter includes sequence jumps");
     }
 
     private static void RoomInputJitterIndependent()
