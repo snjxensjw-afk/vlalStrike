@@ -109,6 +109,7 @@ internal static class Program
         Tests.Add(("sim: a dead body never moves, even with queued input", SimDeadBodyDoesNotMove));
         Tests.Add(("sim: periodic correction carries position, pitch and ack=LastInputSeq", SimCorrectionAck));
         MoveTests.Register();
+        AntiCheatDossierTests.Register();
         MovementTests.Register();
         LagCompTests.Register();
         SpreadTests.Register();
