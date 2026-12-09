@@ -152,6 +152,10 @@ internal static class Program
     {
         OccludedShotEvidence evidence = default;
 
+        Check.True(!evidence.Register(1, -1f), "negative server timestamp is rejected");
+        Check.True(!evidence.Register(1, float.NaN), "NaN server timestamp is rejected");
+        Check.True(!evidence.Register(1, float.PositiveInfinity), "infinite server timestamp is rejected");
+
         Check.True(!evidence.Register(7, 10f), "first blocked shot is not an alert");
         Check.True(!evidence.Register(7, 11f), "second blocked shot is not an alert");
         Check.True(!evidence.Register(8, 11.5f), "changing target starts a fresh evidence window");
