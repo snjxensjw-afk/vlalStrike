@@ -10,6 +10,7 @@ internal static class BvhRaycastTests
         Program.AddTest(("raycast: axis-parallel rays on BVH bounds remain valid and distances are metres", AxisParallelBoundaryAndDistance));
         Program.AddTest(("raycast: malformed and zero-length rays fail closed", InvalidRayInputs));
         Program.AddTest(("raycast: primitive-only maps still test their colliders", PrimitiveOnlyMap));
+        Program.AddTest(("raycast: player hit tests reject malformed rays and invalid capsules", PlayerRayInputValidation));
     }
 
     private static Bvh MakeBoundaryTriangle()
@@ -53,6 +54,24 @@ internal static class BvhRaycastTests
         Check.True(bvh.Raycast(new Vector3(0f, 0f, -5f), Vector3.UnitZ, 10f,
             out float distance, out _), "primitive-only BVH should hit its box collider");
         Check.Near(4f, distance, 1e-4f, "box collider distance");
+    }
+
+
+    private static void PlayerRayInputValidation()
+    {
+        var target = new[] { (Id: 7, Feet: new Vector3(0f, 0f, 5f), Radius: 0.35f, Height: 1.8f) };
+        Check.True(Collision.RayPlayers(Vector3.Zero, new Vector3(0f, 0f, 5f), 10f,
+            target, out int id, out float distance, out _), "non-unit player ray should hit");
+        Check.Eq(7, id, "hit target id");
+        Check.Near(4.65f, distance, 1e-3f, "player ray distance is metres");
+
+        Check.True(!Collision.RayPlayers(Vector3.Zero, new Vector3(float.NaN, 0f, 1f), 10f,
+            target, out _, out _, out _), "NaN direction must not produce a player hit");
+        Check.True(!Collision.RayPlayers(Vector3.Zero, Vector3.Zero, 10f,
+            target, out _, out _, out _), "zero direction must not produce a player hit");
+        var malformed = new[] { (Id: 8, Feet: new Vector3(float.NaN, 0f, 5f), Radius: 0.35f, Height: 1.8f) };
+        Check.True(!Collision.RayPlayers(Vector3.Zero, Vector3.UnitZ, 10f,
+            malformed, out _, out _, out _), "non-finite player capsule must be skipped");
     }
 
     private static void InvalidRayInputs()
