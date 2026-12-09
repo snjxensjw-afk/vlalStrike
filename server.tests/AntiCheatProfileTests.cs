@@ -43,14 +43,20 @@ internal static class AntiCheatProfileTests
 
     private static void ZeroTrustIsPermanentActionEligible()
     {
-        AntiCheatProfile profile = new();
+        AntiCheatProfile singleDetector = new();
         for (int i = 0; i < 5; i++)
-        {
-            if (!profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 1, i * 2f + 1f, 1f))
-                throw new Exception("strong evidence should be accepted");
-        }
-        if (profile.TrustScore != 0 || !profile.PermanentActionEligible)
-            throw new Exception("zero trust should be marked eligible for owner-managed permanent action");
+            singleDetector.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 1, i * 2f + 1f, 1f);
+        if (singleDetector.TrustScore != 0 || singleDetector.PermanentActionEligible)
+            throw new Exception("one repeated heuristic alone must not qualify a permanent action");
+
+        AntiCheatProfile corroborated = new();
+        for (int i = 0; i < 3; i++)
+            corroborated.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 1, i * 2f + 1f, 1f);
+        for (int i = 0; i < 2; i++)
+            corroborated.Record(AntiCheatSignalKind.ServerMovementViolation, i + 20, i * 2f + 7f, 1f);
+
+        if (corroborated.TrustScore != 0 || !corroborated.PermanentActionEligible)
+            throw new Exception("zero trust plus five strong signals from two server detector categories should qualify");
         // This profile deliberately exposes eligibility only. It never kicks,
         // bans, writes a database row, or creates a temporary ban itself.
     }
