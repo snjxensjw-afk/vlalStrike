@@ -1560,6 +1560,7 @@ internal static class Program
         Check.True(hitMismatch == 0, hitMismatch + " rays disagree on hit/miss: " + string.Join(" | ", problems));
         Check.True(solidOver == 0, solidOver + " rays differ by more than 1e-3 m, max " + solidMax.ToString("E3") +
                                    ": " + string.Join(" | ", problems));
+        Check.True(grazingMax <= 0.10f, "grazing ray distance delta exceeds 0.10 m; this erodes the 0.15 m wall-occlusion safety margin: " + grazingMax.ToString("E3"));
     }
 
     // Best hit computed straight from the dump, naming the collider that owns it,
