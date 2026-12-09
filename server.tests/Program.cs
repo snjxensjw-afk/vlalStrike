@@ -93,6 +93,7 @@ internal static class Program
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
+        Tests.Add(("anticheat: server clamps extreme aim rotation by elapsed server time", AimRateClamp));
         Tests.Add(("idle: silent session is removed from the room, pinging one is not (--idle-timeout 5)", IdleTimeoutKicksSilentPlayer));
         Tests.Add(("input queue: seq order, duplicates and rollbacks are dropped", InputQueueSeqOrder));
         Tests.Add(("input queue: at most 8 frames per server tick, drain does not reset the window", InputQueuePerTickLimit));
@@ -116,6 +117,29 @@ internal static class Program
     }
 
     // ---------------------------------------------------------------- ammo
+
+    private static void AimRateClamp()
+    {
+        using Arena a = new();
+        Player p = a.P;
+
+        // The first input establishes the camera's initial orientation.
+        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 0f, 0f, 0, a.Now);
+        Check.Near(0f, p.Yaw, 0.001f, "initial yaw alignment");
+        Check.Near(0f, p.Pitch, 0.001f, "initial pitch alignment");
+
+        // A 10 ms server interval permits at most 18 degrees yaw and 12 pitch.
+        a.Now += 0.01f;
+        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 180f, 89f, 0, a.Now);
+        Check.Near(18f, p.Yaw, 0.02f, "yaw rate clamp");
+        Check.Near(12f, p.Pitch, 0.02f, "pitch rate clamp");
+        Check.Eq(1, p.AimRateClampCount, "clamped aim signal count");
+
+        // Wraparound uses the shortest angular path, not a 359-degree turn.
+        a.Now += 0.1f;
+        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 359f, 12f, 0, a.Now);
+        Check.True(AimRules.AngularDistance(p.Yaw, 359f) <= 180f, "yaw wraparound remains normalized");
+    }
 
     private static void AmmoSpawnLoadout()
     {
