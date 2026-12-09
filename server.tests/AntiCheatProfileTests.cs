@@ -43,7 +43,7 @@ internal static class AntiCheatProfileTests
     {
         AntiCheatProfile singleDetector = new();
         for (int i = 0; i < 5; i++)
-            singleDetector.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 1, i * 2f + 1f, 1f);
+            singleDetector.Record(AntiCheatSignalKind.ServerMovementViolation, i + 1, i * 2f + 1f, 1f);
         if (singleDetector.TrustScore != 0 || singleDetector.PermanentActionEligible)
             throw new Exception("one repeated heuristic alone must not qualify a permanent action");
 
@@ -51,7 +51,7 @@ internal static class AntiCheatProfileTests
         for (int i = 0; i < 3; i++)
             corroborated.Record(AntiCheatSignalKind.ServerMovementViolation, i + 1, i * 2f + 1f, 1f);
         for (int i = 0; i < 2; i++)
-            corroborated.Record(AntiCheatSignalKind.RepeatedOccludedShot, i + 20, i * 2f + 7f, 0.95f);
+            corroborated.Record(AntiCheatSignalKind.ServerAimViolation, i + 20, i * 2f + 7f, 1f);
 
         if (corroborated.TrustScore != 0 || !corroborated.PermanentActionEligible)
             throw new Exception("zero trust plus five strong signals from two independent server detector categories should qualify");
