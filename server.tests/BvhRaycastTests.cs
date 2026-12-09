@@ -10,7 +10,7 @@ internal static class BvhRaycastTests
         Program.AddTest(("raycast: axis-parallel rays on BVH bounds remain valid and distances are metres", AxisParallelBoundaryAndDistance));
         Program.AddTest(("raycast: malformed and zero-length rays fail closed", InvalidRayInputs));
         Program.AddTest(("raycast: primitive-only maps still test their colliders", PrimitiveOnlyMap));
-        Program.AddTest(("raycast: player hit tests reject malformed rays and invalid capsules", PlayerRayInputValidation));
+        Program.AddTest(("collision: player ray tests reject malformed rays and invalid capsules", PlayerRayInputValidation));
     }
 
     private static Bvh MakeBoundaryTriangle()
