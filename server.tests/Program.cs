@@ -94,6 +94,7 @@ internal static class Program
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
         Tests.Add(("anticheat: server clamps extreme aim rotation by elapsed server time", AimRateClamp));
+        Tests.Add(("anticheat: wall-shot evidence requires repeated blocked shots at one target", OccludedShotEvidenceWindow));
         Tests.Add(("idle: silent session is removed from the room, pinging one is not (--idle-timeout 5)", IdleTimeoutKicksSilentPlayer));
         Tests.Add(("input queue: seq order, duplicates and rollbacks are dropped", InputQueueSeqOrder));
         Tests.Add(("input queue: at most 8 frames per server tick, drain does not reset the window", InputQueuePerTickLimit));
@@ -150,6 +151,25 @@ internal static class Program
         a.Room.SetPosition(p, p.Position.X, p.Position.Y, p.Position.Z, 180f, -89f, a.Now);
         Check.Near(341f, p.Yaw, 0.02f, "legacy position yaw is rate limited");
         Check.Near(0f, p.Pitch, 0.02f, "legacy position pitch is rate limited");
+    }
+
+    private static void OccludedShotEvidenceWindow()
+    {
+        OccludedShotEvidence evidence = default;
+
+        Check.True(!evidence.Register(7, 10f), "first blocked shot is not an alert");
+        Check.True(!evidence.Register(7, 11f), "second blocked shot is not an alert");
+        Check.True(!evidence.Register(8, 11.5f), "changing target starts a fresh evidence window");
+        Check.True(!evidence.Register(8, 12f), "third shot at the new target is not an alert");
+        Check.True(evidence.Register(8, 13f), "fourth repeated blocked shot triggers evidence");
+        Check.True(!evidence.Register(8, 13.1f), "evidence counter resets after an alert");
+
+        evidence.Reset();
+        Check.True(!evidence.Register(9, 20f), "new window starts clean");
+        Check.True(!evidence.Register(9, 33f), "expired evidence window resets instead of alerting");
+        Check.True(!evidence.Register(9, 34f), "expired window does not carry old counts");
+        Check.True(!evidence.Register(9, 35f), "third shot in fresh window remains below threshold");
+        Check.True(evidence.Register(9, 36f), "fourth shot in fresh window triggers");
     }
 
     private static void AmmoSpawnLoadout()
