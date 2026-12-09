@@ -11,7 +11,7 @@ using UnityEngine;
 public sealed class AntiCheatBootstrap : MonoBehaviour
 {
     private static AntiCheatBootstrap instance;
-    private static bool detectionReported;
+    private static readonly HashSet<string> reportedDetectors = new HashSet<string>();
     private static readonly Queue<string> pendingReports = new Queue<string>();
     private static float nextReportAt;
 
@@ -142,9 +142,11 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
     private static void ReportDetection(string reason)
     {
-        if (detectionReported)
+        // Deduplicate per detector category, not globally: one detector must
+        // never suppress an independent signal from another detector.
+        if (string.IsNullOrEmpty(reason) || !reportedDetectors.Add(reason))
             return;
-        detectionReported = true;
+
         Debug.LogWarning("[AntiCheat] advisory detector event: " + reason);
         // CDiag is intentionally advisory and must never affect server trust.
         QueueReport("ac:detector:" + reason);
