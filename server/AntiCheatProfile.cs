@@ -33,11 +33,14 @@ public sealed class AntiCheatProfile
 
     private readonly Queue<AntiCheatEvidence> _evidence = new();
     private readonly Dictionary<(AntiCheatSignalKind Kind, int SubjectId), float> _lastRecorded = new();
+    private readonly HashSet<AntiCheatSignalKind> _strongSignalKinds = new();
 
     public int TrustScore { get; private set; } = InitialTrust;
     public int TotalEvidenceCount { get; private set; }
     public int StrongEvidenceCount { get; private set; }
-    public bool PermanentActionEligible => TrustScore == 0;
+    // Require corroboration from at least two independent server-side detector
+    // categories. Repeating one heuristic alone can never qualify an account.
+    public bool PermanentActionEligible => TrustScore == 0 && StrongEvidenceCount >= 5 && _strongSignalKinds.Count >= 2;
 
     public IReadOnlyCollection<AntiCheatEvidence> Evidence => _evidence.ToArray();
 
@@ -75,6 +78,7 @@ public sealed class AntiCheatProfile
         if (penalty > 0)
         {
             StrongEvidenceCount++;
+            _strongSignalKinds.Add(kind);
             TrustScore = Math.Max(0, TrustScore - penalty);
         }
 
@@ -91,6 +95,7 @@ public sealed class AntiCheatProfile
     {
         _evidence.Clear();
         _lastRecorded.Clear();
+        _strongSignalKinds.Clear();
         TrustScore = InitialTrust;
         TotalEvidenceCount = 0;
         StrongEvidenceCount = 0;
