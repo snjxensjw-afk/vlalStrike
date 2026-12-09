@@ -28,7 +28,8 @@ public sealed class AntiCheatDossier
         if (!float.IsFinite(now) || now < 0f || trustPenalty < 0 || trustPenalty > InitialTrust)
             return false;
 
-        if (confidence is < AntiCheatConfidence.Low or > AntiCheatConfidence.High)
+        if (confidence != AntiCheatConfidence.Low && confidence != AntiCheatConfidence.Medium &&
+            confidence != AntiCheatConfidence.High)
             return false;
 
         detail ??= "";
