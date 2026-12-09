@@ -1,0 +1,56 @@
+# Anti-cheat protection coverage and completion tracker
+
+Branch: `security/evidence-dossier-trust-model` (PR #11)
+Scope: anti-cheat only. Authentication, Firebase, account identity, inventory, and database schema are out of scope.
+
+## What “100%” means
+
+This document provides **100% coverage of the planned protection-barrier inventory**: every protection area, its current state, and its acceptance criteria is listed. It does **not** claim that implementation or production readiness is 100%. A barrier becomes complete only when its code, negative/false-positive tests, integration checks, and operational review pass.
+
+## Protection barrier register
+
+| ID | Protection barrier | Current state | Acceptance criteria |
+|---|---|---|---|
+| B01 | Server-authoritative position and movement | Partial: v7 control-input path and shared server motor exist; horizontal speed invariant is connected | Client cannot set authoritative position/velocity; test walk, sprint/boost if present, knockback, jump, ramps, stairs, ladders, climb volumes, respawn, and packet loss |
+| B02 | Vertical movement / flight / jump validation | Partial: physics simulation is authoritative; room-level jump/step regression added | Cover legal jumps, elevated map geometry, climb zones, falling, knockback, collision recovery, and impossible state transitions without client-speed heuristics |
+| B03 | Server-authoritative hit registration | Partial: server raycast, hitboxes, rewind history and occlusion evidence exist | Verify all weapon classes, body zones, rotated/non-uniform hitboxes, rewind limits, spawn protection, and map collision parity |
+| B04 | Wall / obstruction abuse | Advisory only: repeated occluded-shot evidence is recorded but does not reduce trust | Correlate with independently verified visibility/knowledge evidence; blind fire and legitimate map knowledge must not cause penalties |
+| B05 | Aim / Silent Aim | Not implemented as a strong detector | Use only server-verifiable trajectory/target/visibility evidence; never infer cheating from raw turn speed or sensitivity; high-sensitivity flicks must pass |
+| B06 | Input protocol integrity | Partial: strict v7 packet size, sequence and queue controls exist | Test malformed, duplicate, stale, reordered, burst, truncated, non-finite, and out-of-range frames; malformed input is diagnostic, not strong proof |
+| B07 | Network abuse / rate limits | Partial: packet ceiling, per-tick queue limits, idle handling exist | Test packet floods, jitter, loss, reordering, reconnects, and server load; distinguish abuse from ordinary poor connectivity |
+| B08 | Device / Root / Emulator / runtime integrity | Advisory only: client heuristics exist | Add platform-supported attestation only if owner supplies supported integration; never permanently penalize on root/emulator heuristics alone |
+| B09 | Client integrity / tamper telemetry | Advisory only: ACTk/client events are untrusted | Validate schema, size, rate and freshness; treat as investigation signals only because clients can be modified or spoofed |
+| B10 | Evidence dossier | Partial: bounded 64-entry session ring and bounded dedup index exist | Add deterministic event IDs, detector version, match/tick context, provenance, expiry and export/owner review; preserve memory bounds |
+| B11 | Trust score / evidence aggregation | Partial: 100-to-0 score and multi-category eligibility gate exist | Calibrate penalties against test fixtures; ensure duplicate signals do not stack; test reset, ordering, cap, and independent-category requirements |
+| B12 | Permanent-action decision boundary | Not operational: profile exposes eligibility only; no durable enforcement in this scope | Owner-approved durable account storage, audit trail, appeal/review path and enforcement integration required before any permanent action |
+| B13 | False-positive protection | Partial: network noise and client telemetry are non-penalizing; jump/step regression added | Add clean-player fixtures for sensitivity, high ping, jitter, packet loss, unusual but legal movement, blind fire, developer devices and custom ROMs |
+| B14 | Integration / regression testing | Partial: server CI and regression suite exist | CI must pass on latest branch head; add detector-to-dossier-to-trust end-to-end tests and negative cases for every strong signal |
+| B15 | Android / Unity / real-match validation | Not run / external validation required | Build in the project's actual Unity version; test clean physical devices, developer devices, emulators, scene transitions, pause/resume and real multiplayer matches |
+| B16 | Monitoring / incident review | Not implemented as an operational workflow | Provide bounded structured logs, detector counters, reason codes, privacy limits, alert thresholds and owner review procedure |
+
+## Current verified checkpoint
+
+- Server security workflow for commit `e995cbaff0cff8ecbd357a062e7742adec03ee61`: build succeeded and server regression suite succeeded.
+- The added room-level vertical movement test is present in `server.tests/MovementTests.cs`.
+- Evidence profile currently starts at 100 trust, retains up to 64 evidence records per session, and caps duplicate keys at 256.
+- Permanent-action eligibility currently requires trust 0, at least five strong server-side signals, and at least two independent signal categories. The profile does not persist accounts or apply bans.
+- The profile and dossier are session-local. No cross-session persistence is claimed.
+- PR #11 remains open; this branch has not been merged into `main`.
+
+## Work order
+
+1. Close B01-B03 using server-authoritative physics and collision tests.
+2. Build B05 only from defensible server evidence; keep sensitivity-independent and avoid turn-speed thresholds.
+3. Harden B06-B07 and add adversarial protocol/network tests.
+4. Improve B10-B11 with deterministic evidence provenance and end-to-end tests.
+5. Keep B04, B08 and B09 advisory until independently corroborated.
+6. Define B12 with the repository owner; do not implement database or account enforcement without their approval.
+7. Complete B13-B16 with CI, Unity builds, physical-device tests, real matches and operational review.
+
+## Progress reporting rules
+
+- **Coverage inventory:** 100% — all identified barrier categories and acceptance criteria are registered here.
+- **Implementation:** report only from code that exists on the branch.
+- **Automated validation:** report only from completed CI runs for the exact commit.
+- **Device / match validation:** remain “not tested” until actual test evidence is recorded.
+- Never translate checklist coverage into a claim of 100% anti-cheat effectiveness or production readiness.
