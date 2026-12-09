@@ -44,10 +44,9 @@ public sealed class Player
     public float MoveAcc;
     public float Yaw;
     public float Pitch;
-    // Aim rate state is server-owned; one initial alignment is allowed on join.
+    // Server stores the latest validated camera orientation; sensitivity is client-side.
     public bool AimInitialized;
     public float LastAimUpdate;
-    public int AimRateClampCount;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -1485,25 +1484,12 @@ public sealed class Room
         if (!float.IsFinite(requestedYaw) || !float.IsFinite(requestedPitch) || !float.IsFinite(now))
             return;
 
-        if (!p.AimInitialized)
-        {
-            p.Yaw = AimRules.NormalizeYaw(requestedYaw);
-            p.Pitch = Math.Clamp(requestedPitch, -89f, 89f);
-            p.AimInitialized = true;
-            p.LastAimUpdate = now;
-            return;
-        }
-
-        // Use server elapsed time, not the number of received frames. Packet
-        // bursts therefore cannot multiply the permitted camera rotation.
-        float dt = Math.Clamp(float.IsFinite(elapsed) ? elapsed : 0f, 0.001f, 0.25f);
-        AimRules.ClampAngles(p.Yaw, p.Pitch, requestedYaw, requestedPitch,
-            AimRules.MaxYawDegreesPerSecond * dt,
-            AimRules.MaxPitchDegreesPerSecond * dt,
-            out float yaw, out float pitch, out bool clamped);
-        p.Yaw = yaw;
-        p.Pitch = pitch;
-        if (clamped) p.AimRateClampCount++;
+        // Sensitivity is configured by the player and cannot be inferred from
+        // angle/time alone. Do not rate-clamp legitimate fast camera movement.
+        // Keep only finite-value validation and protocol angle normalization.
+        p.Yaw = AimRules.NormalizeYaw(requestedYaw);
+        p.Pitch = Math.Clamp(requestedPitch, -89f, 89f);
+        p.AimInitialized = true;
         p.LastAimUpdate = now;
     }
 
