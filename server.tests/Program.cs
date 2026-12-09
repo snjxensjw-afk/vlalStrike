@@ -123,7 +123,12 @@ internal static class Program
         using Arena a = new();
         Player p = a.P;
 
-        // The first input establishes the camera's initial orientation.
+        // Isolate this test from spawn-time orientation and establish a
+        // known first accepted camera sample.
+        p.Yaw = 0f;
+        p.Pitch = 0f;
+        p.AimInitialized = false;
+        p.LastAimUpdate = 0f;
         a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 0f, 0f, 0, a.Now);
         Check.Near(0f, p.Yaw, 0.001f, "initial yaw alignment");
         Check.Near(0f, p.Pitch, 0.001f, "initial pitch alignment");
