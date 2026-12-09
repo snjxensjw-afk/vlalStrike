@@ -198,6 +198,7 @@ public sealed class NetServer
                 Protocol.CSelectWeapon => reader.AvailableBytes == 5,
                 Protocol.CTeam => reader.AvailableBytes == 1,
                 Protocol.CPing => reader.AvailableBytes == sizeof(float),
+                Protocol.CDiag => reader.AvailableBytes <= 1024,
                 Protocol.CRoomList or Protocol.CLeaveRoom or Protocol.CProfile or Protocol.CWeaponQuery =>
                     reader.AvailableBytes == 0,
                 _ => true
@@ -605,7 +606,12 @@ public sealed class NetServer
         if (now - session.LastDiagAt < 1f) return;
         session.LastDiagAt = now;
 
+        // Diagnostics are intentionally tiny, low-value telemetry. Bound the
+        // encoded payload before allocating a string, and reject trailing bytes.
+        if (reader.AvailableBytes > 1024) return;
         string text = reader.GetString();
+        if (reader.AvailableBytes != 0) return;
+
         // Client detector/device messages are explicitly untrusted advisory data.
         // Store them in the bounded session dossier for diagnostics only; they
         // never change trust and never trigger a kick or ban.
