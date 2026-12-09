@@ -27,6 +27,7 @@ public sealed class NetServer
         public float LastPacketAt;
         public int Packets;
         public float WindowStart;
+        public readonly ProtocolAnomalyTracker ProtocolAnomalies = new();
     }
 
     private readonly Config _config;
@@ -203,6 +204,9 @@ public sealed class NetServer
                     reader.AvailableBytes == 0,
                 _ => true
             };
+            if (!payloadShapeValid)
+                RecordProtocolAnomaly(session, type, now);
+
             switch (type)
             {
                 case Protocol.CHello:
@@ -264,6 +268,9 @@ public sealed class NetServer
                     break;
             }
 
+            if (!recognizedPacket)
+                RecordProtocolAnomaly(session, type, now);
+
             // Only a recognized packet whose complete payload was consumed is
             // valid activity. Unknown packets and truncated/overlong payloads
             // must not keep an otherwise idle session alive.
@@ -278,6 +285,23 @@ public sealed class NetServer
         {
             reader.Recycle();
         }
+    }
+
+    private static void RecordProtocolAnomaly(Session session, byte packetType, float now)
+    {
+        // A single malformed/unknown packet can be a client bug. Only repeated
+        // protocol anomalies in a bounded window become strong server evidence.
+        if (!session.Authed || session.Player == null)
+            return;
+        if (!session.ProtocolAnomalies.TryRecord(now))
+            return;
+
+        session.Player.AntiCheat.Record(
+            AntiCheatSignalKind.ServerProtocolViolation,
+            packetType,
+            now,
+            0.95f,
+            session.Room?.Id ?? 0);
     }
 
     private void OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType)
