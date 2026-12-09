@@ -32,6 +32,7 @@ This document provides **100% coverage of the planned protection-barrier invento
 
 - Server security workflow for commit `e995cbaff0cff8ecbd357a062e7742adec03ee61`: build succeeded and server regression suite succeeded.
 - The added room-level vertical movement test is present in `server.tests/MovementTests.cs`.
+- A second room-level regression now exercises full-scale diagonal input and a continuously held jump through the real input-queue and server-motor path; it asserts bounded horizontal speed, finite vertical state, no repeated jump launch, and unchanged trust.
 - Evidence profile currently starts at 100 trust, retains up to 64 evidence records per session, and caps duplicate keys at 256.
 - Permanent-action eligibility currently requires trust 0, at least five strong server-side signals, and at least two independent signal categories. The profile does not persist accounts or apply bans.
 - The profile and dossier are session-local. No cross-session persistence is claimed.
