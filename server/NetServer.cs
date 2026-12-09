@@ -536,6 +536,10 @@ public sealed class NetServer
         InputAccept result = session.Input.Enqueue(seq, dtTicks, moveX, moveZ, yaw, pitch, buttons);
         if (result == InputAccept.Accepted) return;
 
+        // Rejected/bursty input is diagnostic only: packet jitter and client
+        // compatibility issues must never lower a player's trust score.
+        session.Player.AntiCheat.Record(AntiCheatSignalKind.InvalidInputAdvisory, (int)result, now, 0.5f);
+
         if (_config.Verbose && now - session.LastInputDropLog >= 1f)
         {
             session.LastInputDropLog = now;
@@ -585,6 +589,16 @@ public sealed class NetServer
         session.LastDiagAt = now;
 
         string text = reader.GetString();
+        // Client detector/device messages are explicitly untrusted advisory data.
+        // Store them in the bounded session dossier for diagnostics only; they
+        // never change trust and never trigger a kick or ban.
+        if (session.Player != null)
+        {
+            if (text.StartsWith("ac:device:", StringComparison.Ordinal))
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.DeviceEnvironmentAdvisory, 0, now, 0.5f);
+            else if (text.StartsWith("ac:detector:", StringComparison.Ordinal))
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, 0, now, 0.5f);
+        }
         // Never let a client write pages into the console or forge extra log lines.
         if (text.Length > 200) text = text[..200];
         text = text.Replace('\n', ' ').Replace('\r', ' ');
