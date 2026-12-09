@@ -9,6 +9,7 @@ internal static class BvhRaycastTests
     {
         Program.AddTest(("raycast: axis-parallel rays on BVH bounds remain valid and distances are metres", AxisParallelBoundaryAndDistance));
         Program.AddTest(("raycast: malformed and zero-length rays fail closed", InvalidRayInputs));
+        Program.AddTest(("raycast: primitive-only maps still test their colliders", PrimitiveOnlyMap));
     }
 
     private static Bvh MakeBoundaryTriangle()
@@ -33,6 +34,25 @@ internal static class BvhRaycastTests
         Check.True(bvh.Raycast(Vector3.Zero, new Vector3(0f, 0f, 4f), 10f,
             out float distance, out _), "axis-parallel boundary ray should hit");
         Check.Near(5f, distance, 1e-4f, "non-unit direction must still report metres");
+    }
+
+
+    private static void PrimitiveOnlyMap()
+    {
+        Shape box = new()
+        {
+            Type = ShapeType.Box,
+            Matrix = Matrix4x4.Identity,
+            Inverse = Matrix4x4.Identity,
+            Center = Vector3.Zero,
+            Size = new Vector3(2f, 2f, 2f),
+            Min = new Vector3(-1f, -1f, -1f),
+            Max = new Vector3(1f, 1f, 1f)
+        };
+        Bvh bvh = new(Array.Empty<Tri>(), new[] { box });
+        Check.True(bvh.Raycast(new Vector3(0f, 0f, -5f), Vector3.UnitZ, 10f,
+            out float distance, out _), "primitive-only BVH should hit its box collider");
+        Check.Near(4f, distance, 1e-4f, "box collider distance");
     }
 
     private static void InvalidRayInputs()
