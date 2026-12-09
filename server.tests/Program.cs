@@ -113,6 +113,7 @@ internal static class Program
         LagCompTests.Register();
         SpreadTests.Register();
         WeaponUpgradeTests.Register();
+        AntiCheatProfileTests.Register();
         Tests.Add(("geometry: Unity collision dumps match their manifest and load through MapStore", GeometryDumpsLoad));
         Tests.Add(("geometry: server BVH replays every Unity ray (hit/miss exact, 1 mm on solid hits)", GeometryRayParity));
     }
