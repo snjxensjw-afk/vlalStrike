@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using CodeStage.AntiCheat.Detectors;
 using UnityEngine;
 
@@ -11,6 +12,8 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 {
     private static AntiCheatBootstrap instance;
     private static bool detectionReported;
+    private static readonly Queue<string> pendingReports = new Queue<string>();
+    private static float nextReportAt;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Install()
@@ -33,6 +36,24 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         ReportDeviceEnvironment();
         StartDetectors();
+    }
+
+    private void Update()
+    {
+        if (pendingReports.Count == 0 || Time.unscaledTime < nextReportAt)
+            return;
+        NetClient client = NetClient.Instance;
+        if (client == null || !client.IsReady)
+            return;
+        client.Diag(pendingReports.Dequeue());
+        nextReportAt = Time.unscaledTime + 1.1f;
+    }
+
+    private static void QueueReport(string message)
+    {
+        if (pendingReports.Count >= 8)
+            pendingReports.Dequeue();
+        pendingReports.Enqueue(message);
     }
 
     private static void StartDetectors()
@@ -111,7 +132,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
         // Heuristic-only telemetry: custom ROMs, dev builds and some genuine
         // devices can match these indicators. Never use it as ban evidence.
         Debug.LogWarning("[AntiCheat] advisory device indicators: " + indicators);
-        NetClient.Instance?.Diag("ac:device:" + indicators);
+        QueueReport("ac:device:" + indicators);
     }
 
     private static void OnSpeedHackDetected() => ReportDetection("speed-clock mismatch");
@@ -126,6 +147,6 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
         detectionReported = true;
         Debug.LogWarning("[AntiCheat] advisory detector event: " + reason);
         // CDiag is intentionally advisory and must never affect server trust.
-        NetClient.Instance?.Diag("ac:detector:" + reason);
+        QueueReport("ac:detector:" + reason);
     }
 }
