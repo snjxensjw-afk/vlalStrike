@@ -1,0 +1,131 @@
+using System;
+using CodeStage.AntiCheat.Detectors;
+using UnityEngine;
+
+/// <summary>
+/// Starts the available ACTk runtime probes. Client-side results are advisory:
+/// they are logged/sent as diagnostics but never force-close the game or ban.
+/// The server remains authoritative for all gameplay decisions.
+/// </summary>
+public sealed class AntiCheatBootstrap : MonoBehaviour
+{
+    private static AntiCheatBootstrap instance;
+    private static bool detectionReported;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Install()
+    {
+        if (instance != null)
+            return;
+        GameObject root = new GameObject("Vlal AntiCheat Runtime");
+        DontDestroyOnLoad(root);
+        root.AddComponent<AntiCheatBootstrap>();
+    }
+
+    private void Awake()
+    {
+        if (instance != null && instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        instance = this;
+        DontDestroyOnLoad(gameObject);
+        ReportDeviceEnvironment();
+        StartDetectors();
+    }
+
+    private static void StartDetectors()
+    {
+        try
+        {
+            SpeedHackDetector.StartDetection(OnSpeedHackDetected, 1f, 3, 30);
+            if (SpeedHackDetector.Instance != null)
+                DontDestroyOnLoad(SpeedHackDetector.Instance.gameObject);
+            Debug.Log("[AntiCheat] speed monitor started");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[AntiCheat] speed monitor unavailable: " + exception.GetType().Name);
+        }
+
+        try
+        {
+            ObscuredCheatingDetector.StartDetection(OnObscuredValueTampered);
+            if (ObscuredCheatingDetector.Instance != null)
+                DontDestroyOnLoad(ObscuredCheatingDetector.Instance.gameObject);
+            Debug.Log("[AntiCheat] protected-value monitor started");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[AntiCheat] protected-value monitor unavailable: " + exception.GetType().Name);
+        }
+
+        try
+        {
+            WallHackDetector.StartDetection(OnWallHackDetected, Vector3.zero, 3);
+            if (WallHackDetector.Instance != null)
+            {
+                WallHackDetector.Instance.CheckWireframe = false;
+                WallHackDetector.Instance.CheckRigidbody = true;
+                WallHackDetector.Instance.CheckController = true;
+                WallHackDetector.Instance.CheckRaycast = true;
+                DontDestroyOnLoad(WallHackDetector.Instance.gameObject);
+            }
+            Debug.Log("[AntiCheat] physics/raycast integrity probes started; wireframe probe unavailable without ACTk shader");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[AntiCheat] wall-hack probes unavailable: " + exception.GetType().Name);
+        }
+
+        if (Resources.Load<TextAsset>("fndid") == null)
+        {
+            Debug.LogWarning("[AntiCheat] assembly-signature monitor not started: Resources/fndid allow-list is absent");
+        }
+        else
+        {
+            try
+            {
+                InjectionDetector.StartDetection(OnInjectionDetected);
+                if (InjectionDetector.Instance != null)
+                    DontDestroyOnLoad(InjectionDetector.Instance.gameObject);
+                Debug.Log("[AntiCheat] assembly-signature monitor started");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[AntiCheat] assembly-signature monitor unavailable: " + exception.GetType().Name);
+            }
+        }
+    }
+
+    private static void ReportDeviceEnvironment()
+    {
+        string indicators = DeviceEnvironmentProbe.CollectIndicators();
+        if (string.IsNullOrEmpty(indicators))
+        {
+            Debug.Log("[AntiCheat] no known root/emulator indicators reported by the local probe");
+            return;
+        }
+
+        // Heuristic-only telemetry: custom ROMs, dev builds and some genuine
+        // devices can match these indicators. Never use it as ban evidence.
+        Debug.LogWarning("[AntiCheat] advisory device indicators: " + indicators);
+        NetClient.Instance?.Diag("ac:device:" + indicators);
+    }
+
+    private static void OnSpeedHackDetected() => ReportDetection("speed-clock mismatch");
+    private static void OnObscuredValueTampered() => ReportDetection("ACTk protected-value mismatch");
+    private static void OnWallHackDetected() => ReportDetection("client physics/raycast integrity warning");
+    private static void OnInjectionDetected() => ReportDetection("unexpected managed assembly");
+
+    private static void ReportDetection(string reason)
+    {
+        if (detectionReported)
+            return;
+        detectionReported = true;
+        Debug.LogWarning("[AntiCheat] advisory detector event: " + reason);
+        // CDiag is intentionally advisory and must never affect server trust.
+        NetClient.Instance?.Diag("ac:detector:" + reason);
+    }
+}
