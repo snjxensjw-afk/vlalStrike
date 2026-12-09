@@ -939,7 +939,7 @@ public sealed class Room
             // speed. Record only a server-simulated invariant violation; packet
             // jitter, input rate, aim sensitivity and client device telemetry do
             // not enter this detector. The profile deduplicates this category.
-            p.AntiCheat.Record(AntiCheatSignalKind.ServerMovementViolation, 0, now, 0.90f);
+            p.AntiCheat.Record(AntiCheatSignalKind.ServerMovementViolation, 0, now, 0.90f, Id);
             float scale = MaxHorizontal / horizontal;
             p.Velocity.X *= scale;
             p.Velocity.Z *= scale;
