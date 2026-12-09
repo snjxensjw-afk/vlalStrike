@@ -29,11 +29,13 @@ public sealed class AntiCheatProfile
 {
     public const int InitialTrust = 100;
     public const int EvidenceCapacity = 64;
+    public const int DeduplicationCapacity = 256;
     public const float DuplicateWindowSeconds = 1.5f;
     public const float StrongEvidenceConfidence = 0.85f;
 
     private readonly Queue<AntiCheatEvidence> _evidence = new();
     private readonly Dictionary<(AntiCheatSignalKind Kind, int SubjectId), float> _lastRecorded = new();
+    private readonly Queue<(AntiCheatSignalKind Kind, int SubjectId)> _deduplicationOrder = new();
     private readonly HashSet<AntiCheatSignalKind> _strongSignalKinds = new();
 
     public int TrustScore { get; private set; } = InitialTrust;
@@ -65,6 +67,17 @@ public sealed class AntiCheatProfile
                 return false;
         }
 
+        // Keep the duplicate-suppression index bounded independently from the
+        // evidence ring. A changing subject id must not grow session memory forever.
+        if (!_lastRecorded.ContainsKey(key))
+        {
+            if (_deduplicationOrder.Count >= DeduplicationCapacity)
+            {
+                var expired = _deduplicationOrder.Dequeue();
+                _lastRecorded.Remove(expired);
+            }
+            _deduplicationOrder.Enqueue(key);
+        }
         _lastRecorded[key] = now;
         int penalty = 0;
         if (confidence >= StrongEvidenceConfidence)
@@ -100,6 +113,7 @@ public sealed class AntiCheatProfile
     {
         _evidence.Clear();
         _lastRecorded.Clear();
+        _deduplicationOrder.Clear();
         _strongSignalKinds.Clear();
         TrustScore = InitialTrust;
         TotalEvidenceCount = 0;
