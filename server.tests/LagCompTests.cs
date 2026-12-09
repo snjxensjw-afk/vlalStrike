@@ -24,6 +24,7 @@ internal static class LagCompTests
         Program.AddTest(("hitreg: respawn always clears old position samples, even at a nearby spawn", HistoryClearsOnRespawn));
         Program.AddTest(("hitreg: the rewind window is the client render delay plus the measured trip", RewindWindow));
         Program.AddTest(("hitreg: invalid history samples are ignored and invalid rewind times use newest sample", InvalidHistoryInputs));
+        Program.AddTest(("hitreg: history ring wrap retains exactly the newest 64 samples", HistoryRingWrap));
     }
 
     /// <summary>
@@ -162,6 +163,23 @@ internal static class LagCompTests
             "NaN rewind time falls back to newest trusted position");
         Check.Near(2f, h.At(float.PositiveInfinity, Vector3.Zero).X, 1e-4f,
             "infinite rewind time falls back to newest trusted position");
+    }
+
+    private static void HistoryRingWrap()
+    {
+        PositionHistory h = new();
+        // More than one full ring: the oldest six samples must be overwritten,
+        // while interpolation and clamping still use chronological order.
+        for (int i = 0; i < 70; i++)
+            h.Record(i * 0.1f, new Vector3(i, 0f, 0f), true);
+
+        Check.Eq(64, h.Count, "the ring never grows beyond its fixed capacity");
+        Check.Near(6f, h.At(0.5f, Vector3.Zero).X, 1e-3f,
+            "times older than the wrapped ring clamp to the oldest retained sample");
+        Check.Near(6.5f, h.At(0.65f, Vector3.Zero).X, 1e-2f,
+            "interpolation walks the wrapped ring in chronological order");
+        Check.Near(69f, h.At(6.9f, Vector3.Zero).X, 1e-3f,
+            "the newest sample remains available after wraparound");
     }
 
     private static void RewindWindow()
