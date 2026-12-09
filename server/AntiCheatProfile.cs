@@ -1,0 +1,98 @@
+namespace VlalStrike.Server;
+
+/// <summary>Server-observed anti-cheat evidence categories.</summary>
+public enum AntiCheatSignalKind : byte
+{
+    RepeatedOccludedShot = 1,
+    ServerMovementViolation = 2,
+    ClientIntegrityAdvisory = 3,
+    DeviceEnvironmentAdvisory = 4,
+    InvalidInputAdvisory = 5
+}
+
+/// <summary>A bounded, session-local evidence record. It is not a permanent account record.</summary>
+public readonly record struct AntiCheatEvidence(
+    AntiCheatSignalKind Kind,
+    int SubjectId,
+    float Timestamp,
+    float Confidence,
+    int TrustPenalty,
+    int TrustAfter);
+
+/// <summary>
+/// Aggregates evidence without trusting client-reported device state and
+/// without treating network/input noise as proof of cheating.
+/// Persistence and any permanent account action remain owner-managed.
+/// </summary>
+public sealed class AntiCheatProfile
+{
+    public const int InitialTrust = 100;
+    public const int EvidenceCapacity = 64;
+    public const float DuplicateWindowSeconds = 1.5f;
+    public const float StrongEvidenceConfidence = 0.85f;
+
+    private readonly Queue<AntiCheatEvidence> _evidence = new();
+    private readonly Dictionary<(AntiCheatSignalKind Kind, int SubjectId), float> _lastRecorded = new();
+
+    public int TrustScore { get; private set; } = InitialTrust;
+    public int TotalEvidenceCount { get; private set; }
+    public int StrongEvidenceCount { get; private set; }
+    public bool PermanentActionEligible => TrustScore == 0;
+
+    public IReadOnlyCollection<AntiCheatEvidence> Evidence => _evidence.ToArray();
+
+    /// <summary>
+    /// Records a signal. Only repeated, server-verified obstruction evidence
+    /// and future server movement violations can reduce trust. Client/device
+    /// reports and malformed packets are advisory only.
+    /// </summary>
+    public bool Record(AntiCheatSignalKind kind, int subjectId, float now, float confidence)
+    {
+        if (!Enum.IsDefined(kind) || subjectId < 0 ||
+            !float.IsFinite(now) || now < 0f ||
+            !float.IsFinite(confidence) || confidence < 0f || confidence > 1f)
+            return false;
+
+        var key = (kind, subjectId);
+        if (_lastRecorded.TryGetValue(key, out float previous))
+        {
+            if (now < previous || now - previous < DuplicateWindowSeconds)
+                return false;
+        }
+
+        _lastRecorded[key] = now;
+        int penalty = 0;
+        if (confidence >= StrongEvidenceConfidence)
+        {
+            penalty = kind switch
+            {
+                AntiCheatSignalKind.RepeatedOccludedShot => 20,
+                AntiCheatSignalKind.ServerMovementViolation => 20,
+                _ => 0
+            };
+        }
+
+        if (penalty > 0)
+        {
+            StrongEvidenceCount++;
+            TrustScore = Math.Max(0, TrustScore - penalty);
+        }
+
+        var item = new AntiCheatEvidence(kind, subjectId, now, confidence, penalty, TrustScore);
+        if (_evidence.Count == EvidenceCapacity)
+            _evidence.Dequeue();
+        _evidence.Enqueue(item);
+        TotalEvidenceCount++;
+        return true;
+    }
+
+    /// <summary>Starts a fresh profile for a new player session.</summary>
+    public void Reset()
+    {
+        _evidence.Clear();
+        _lastRecorded.Clear();
+        TrustScore = InitialTrust;
+        TotalEvidenceCount = 0;
+        StrongEvidenceCount = 0;
+    }
+}
