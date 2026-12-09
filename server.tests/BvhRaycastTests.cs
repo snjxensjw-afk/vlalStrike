@@ -58,15 +58,15 @@ internal static class BvhRaycastTests
     private static void InvalidRayInputs()
     {
         Bvh bvh = MakeBoundaryTriangle();
-        Check.False(bvh.Raycast(new Vector3(float.NaN, 0f, 0f), Vector3.UnitZ, 10f,
+        Check.True(!bvh.Raycast(new Vector3(float.NaN, 0f, 0f), Vector3.UnitZ, 10f,
             out _, out _), "non-finite origin must be rejected");
-        Check.False(bvh.Raycast(Vector3.Zero, new Vector3(float.PositiveInfinity, 0f, 1f), 10f,
+        Check.True(!bvh.Raycast(Vector3.Zero, new Vector3(float.PositiveInfinity, 0f, 1f), 10f,
             out _, out _), "non-finite direction must be rejected");
-        Check.False(bvh.Raycast(Vector3.Zero, Vector3.Zero, 10f,
+        Check.True(!bvh.Raycast(Vector3.Zero, Vector3.Zero, 10f,
             out _, out _), "zero direction must be rejected");
-        Check.False(bvh.Raycast(Vector3.Zero, Vector3.UnitZ, float.NaN,
+        Check.True(!bvh.Raycast(Vector3.Zero, Vector3.UnitZ, float.NaN,
             out _, out _), "non-finite distance must be rejected");
-        Check.False(bvh.Raycast(Vector3.Zero, Vector3.UnitZ, -1f,
+        Check.True(!bvh.Raycast(Vector3.Zero, Vector3.UnitZ, -1f,
             out _, out _), "negative distance must be rejected");
     }
 }
