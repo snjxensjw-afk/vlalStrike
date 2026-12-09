@@ -857,6 +857,7 @@ internal static class Program
 
         using TestClient active = new(port, server, "idleA");
         using TestClient silent = new(port, server, "idleB");
+        using TestClient noisy = new(port, server, "idleUnknownTraffic");
         try
         {
             active.WaitConnected();
@@ -867,35 +868,54 @@ internal static class Program
             silent.Hello();
             silent.SetName();
             (_, int silentId) = silent.Join(roomId);
+            noisy.WaitConnected();
+            noisy.Hello();
+            noisy.SetName();
+            (_, int noisyId) = noisy.Join(roomId);
 
             Room? room = server.Rooms.Get(roomId);
             Check.True(room != null, "room exists");
-            Check.Eq(2, room!.PlayerCount, "both clients joined the room");
+            Check.Eq(3, room!.PlayerCount, "all three clients joined the room");
 
             float start = server.Now;
             float nextPing = 0f;
+            float nextUnknown = 0f;
             while (server.Now - start < 6.5f)
             {
                 active.Pump();
                 silent.Pump();
+                noisy.Pump();
                 if (server.Now >= nextPing)
                 {
                     active.Ping();
                     nextPing = server.Now + 0.3f;
                 }
+
+                // Unknown packet IDs are deliberately sent below the flood
+                // threshold. They must not refresh the idle timer.
+                if (server.Now - start < 4.5f && server.Now >= nextUnknown)
+                {
+                    NetDataWriter unknown = new();
+                    unknown.Put((byte)255);
+                    noisy.Send(unknown);
+                    nextUnknown = server.Now + 0.3f;
+                }
+
                 server.Tick(server.Now, 0.02f);
                 Thread.Sleep(20);
             }
 
             Room after = server.Rooms.Get(roomId)!;
             Check.True(!after.Players.ContainsKey(silentId), "silent client was removed after --idle-timeout 5");
-            Check.True(after.Players.ContainsKey(activeId), "client that keeps sending packets stays");
+            Check.True(!after.Players.ContainsKey(noisyId), "unknown packets do not keep an idle client alive");
+            Check.True(after.Players.ContainsKey(activeId), "client that sends valid packets stays");
             Check.Eq(1, after.PlayerCount, "room keeps exactly the active player");
         }
         finally
         {
             active.Stop();
             silent.Stop();
+            noisy.Stop();
             server.Stop();
         }
     }
