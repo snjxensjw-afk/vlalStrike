@@ -42,15 +42,20 @@ internal static class ProtocolAnomalyTrackerTests
     {
         ProtocolAnomalyTracker tracker = new();
         for (int i = 1; i <= 5; i++)
-            tracker.TryRecord(i);
-        for (int i = 15; i <= 19; i++)
         {
             bool emitted = tracker.TryRecord(i);
-            if (i < 19 && emitted)
-                throw new Exception("cooldown must prevent an early second emission");
-            if (i == 19 && !emitted)
-                throw new Exception("a fresh five-event window after cooldown should emit");
+            if (i < 5 && emitted)
+                throw new Exception("first evidence must not emit before the threshold");
+            if (i == 5 && !emitted)
+                throw new Exception("first five-event window should emit");
         }
+        for (int i = 6; i <= 10; i++)
+        {
+            if (tracker.TryRecord(i))
+                throw new Exception("ten-second cooldown must prevent a second emission");
+        }
+        if (!tracker.TryRecord(15f))
+            throw new Exception("a new event after the cooldown should emit accumulated corroboration");
 
         ProtocolAnomalyTracker fresh = new();
         for (int i = 0; i < 4; i++)
