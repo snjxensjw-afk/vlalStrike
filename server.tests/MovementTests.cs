@@ -26,6 +26,7 @@ internal static class MovementTests
         Program.AddTest(("server move: a wall stops the capsule at its radius", ServerWall));
         Program.AddTest(("server move: a 30 Hz tick moves the same distance as 50 Hz", ServerTickRateIndependent));
         Program.AddTest(("server room: queued-input movement stays stable at 30 Hz and 50 Hz", RoomTickRateIndependent));
+        Program.AddTest(("server room: bursty queued input preserves movement under packet jitter", RoomInputJitterIndependent));
     }
 
     private static MoveConfig Config() => MoveConfig.CreateDefault();
@@ -208,6 +209,60 @@ internal static class MovementTests
         Check.True(at30Hz > 1f && at50Hz > 1f, "both room tick rates move the player");
         Check.True(MathF.Abs(at30Hz - at50Hz) < 0.15f,
             $"room integration differs by {MathF.Abs(at30Hz - at50Hz):F3} m (30 Hz={at30Hz:F3}, 50 Hz={at50Hz:F3})");
+    }
+
+    private static void RoomInputJitterIndependent()
+    {
+        foreach (int tickRate in new[] { 30, 50 })
+        {
+            float regular = SimulateRoomAtRate(tickRate);
+            float bursty = SimulateRoomWithInputBursts(tickRate);
+            float difference = MathF.Abs(regular - bursty);
+            Check.True(difference < 0.15f,
+                $"{tickRate} Hz burst delivery differs by {difference:F3} m (regular={regular:F3}, bursty={bursty:F3})");
+        }
+    }
+
+    private static float SimulateRoomWithInputBursts(int tickRate)
+    {
+        using Arena arena = new(GameMode.Tdm, Builder.Flat());
+        Player player = arena.P;
+        PlayerInputQueue queue = PlayerInputs.GetOrCreate(player.Id);
+        queue.Reset();
+
+        try
+        {
+            Vector3 start = player.Position;
+            uint sequence = 0;
+            int burstEveryTicks = tickRate == 30 ? 2 : 5;
+            int framesPerBurst = burstEveryTicks * 60 / tickRate;
+
+            // Deliver the same 60 Hz continuous input in ordered bursts:
+            // 30 Hz: four frames every two ticks; 50 Hz: six every five.
+            // This models packet batching/jitter without reordering sequence IDs.
+            for (int tick = 0; tick < tickRate * 2; tick++)
+            {
+                queue.BeginTick();
+                if (tick % burstEveryTicks == 0)
+                {
+                    for (int i = 0; i < framesPerBurst; i++)
+                    {
+                        InputAccept accepted = queue.Enqueue(++sequence, 1, 0f, 1f, 0f, 0f, 0);
+                        Check.Eq(InputAccept.Accepted, accepted, "ordered burst frame is accepted");
+                    }
+                }
+
+                float dt = 1f / tickRate;
+                arena.Step(dt, dt);
+            }
+
+            Check.Eq((uint)120, sequence, "all two seconds of 60 Hz client input were delivered");
+            return player.Position.Z - start.Z;
+        }
+        finally
+        {
+            PlayerInputs.Remove(player.Id);
+        }
     }
 
     private static float SimulateRoomAtRate(int tickRate)
