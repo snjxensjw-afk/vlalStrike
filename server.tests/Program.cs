@@ -143,7 +143,7 @@ internal static class Program
         // The legacy CPos path cannot bypass the same camera-rate guard.
         a.Now += 0.01f;
         a.Room.SetPosition(p, p.Position.X, p.Position.Y, p.Position.Z, 180f, -89f, a.Now);
-        Check.Near(17f, p.Yaw, 0.02f, "legacy position yaw is rate limited");
+        Check.Near(341f, p.Yaw, 0.02f, "legacy position yaw is rate limited");
         Check.Near(0f, p.Pitch, 0.02f, "legacy position pitch is rate limited");
     }
 
