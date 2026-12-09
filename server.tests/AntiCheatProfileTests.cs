@@ -72,6 +72,8 @@ internal static class AntiCheatProfileTests
             throw new Exception("infinite confidence must be rejected");
         if (profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 1, 1f, 1.1f))
             throw new Exception("confidence above one must be rejected");
+        if (profile.Record(AntiCheatSignalKind.RepeatedOccludedShot, 1, 2f, 0.5f, matchId: -1))
+            throw new Exception("negative match id must be rejected");
         if (profile.TotalEvidenceCount != 0 || profile.TrustScore != AntiCheatProfile.InitialTrust)
             throw new Exception("invalid evidence changed profile state");
     }
@@ -85,6 +87,8 @@ internal static class AntiCheatProfileTests
             throw new Exception("evidence queue exceeded its configured bound");
         if (profile.TotalEvidenceCount != AntiCheatProfile.EvidenceCapacity + 10)
             throw new Exception("total evidence counter lost events");
+        if (profile.LastEventId != AntiCheatProfile.EvidenceCapacity + 10)
+            throw new Exception("event ids must remain monotonic when the evidence ring wraps");
     }
 
     private static void DuplicateAndOutOfOrderEvidenceRejected()
@@ -152,6 +156,7 @@ internal static class AntiCheatProfileTests
         if (profile.TrustScore != AntiCheatProfile.InitialTrust ||
             profile.StrongEvidenceCount != 0 ||
             profile.TotalEvidenceCount != 0 ||
+            profile.LastEventId != 0 ||
             profile.Evidence.Count != 0 ||
             profile.PermanentActionEligible)
             throw new Exception("reset did not clear the complete session profile");
