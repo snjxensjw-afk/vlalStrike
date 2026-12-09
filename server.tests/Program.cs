@@ -898,6 +898,13 @@ internal static class Program
                     NetDataWriter unknown = new();
                     unknown.Put((byte)255);
                     noisy.Send(unknown);
+
+                    // A known packet with a truncated fixed-size body is also
+                    // invalid activity, even when the missing body leaves zero
+                    // unread bytes after the type byte has been consumed.
+                    NetDataWriter truncatedInput = new();
+                    truncatedInput.Put(Protocol.CInput);
+                    noisy.Send(truncatedInput);
                     nextUnknown = server.Now + 0.3f;
                 }
 
@@ -907,7 +914,7 @@ internal static class Program
 
             Room after = server.Rooms.Get(roomId)!;
             Check.True(!after.Players.ContainsKey(silentId), "silent client was removed after --idle-timeout 5");
-            Check.True(!after.Players.ContainsKey(noisyId), "unknown packets do not keep an idle client alive");
+            Check.True(!after.Players.ContainsKey(noisyId), "unknown and truncated packets do not keep an idle client alive");
             Check.True(after.Players.ContainsKey(activeId), "client that sends valid packets stays");
             Check.Eq(1, after.PlayerCount, "room keeps exactly the active player");
         }
