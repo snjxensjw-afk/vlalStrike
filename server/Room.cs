@@ -51,6 +51,7 @@ public sealed class Player
     public OccludedShotEvidence OccludedShots;
     public int OccludedShotCount;
     public int OccludedShotAlerts;
+    public AntiCheatProfile AntiCheat { get; set; } = new();
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -251,6 +252,7 @@ public sealed class Room
 
     public void AddPlayer(Player player, float now)
     {
+        player.AntiCheat = new AntiCheatProfile();
         player.JoinedAt = now;
         player.LastInputTime = now;
         player.LastPosTime = now;
@@ -427,10 +429,11 @@ public sealed class Room
 
                 if (input != null)
                 {
-                    // v7: the client only sends controls. Every accepted frame
-                    // is simulated here with the client dt, so position, speed
-                    // and gravity stay server-owned. No frames this tick means
-                    // "keep the last controls" (packet jitter), never a reset.
+                    // v7: the client only sends controls. Accepted frames update
+                    // the latest control state; movement advances exclusively on
+                    // server tick time through the shared fixed-step motor. Client
+                    // dt is telemetry only. No frames this tick means "keep the
+                    // last controls" (packet jitter), never a reset.
                     p.PosDriven = false;
                     int frames = input.Drain(_inputFrames, PlayerInputQueue.MaxPerTick);
                     float requestedYaw = p.Yaw;
@@ -715,8 +718,9 @@ public sealed class Room
 
     public void Respawn(Player p, float now)
     {
-        // Кадры, накопленные до смерти, не должны проигрываться после спавна.
+        // Neither queued input nor pre-death positions may leak into the new life.
         PlayerInputs.Find(p.Id)?.Clear();
+        p.History.Clear();
         p.Alive = true;
         p.Velocity = Vector3.Zero;
         p.SpawnProtect = now + 2f;
@@ -931,6 +935,11 @@ public sealed class Room
         float horizontal = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z);
         if (horizontal > MaxHorizontal)
         {
+            // This threshold is above the shared motor's documented terminal
+            // speed. Record only a server-simulated invariant violation; packet
+            // jitter, input rate, aim sensitivity and client device telemetry do
+            // not enter this detector. The profile deduplicates this category.
+            p.AntiCheat.Record(AntiCheatSignalKind.ServerMovementViolation, 0, now, 0.90f, Id);
             float scale = MaxHorizontal / horizontal;
             p.Velocity.X *= scale;
             p.Velocity.Z *= scale;
@@ -1268,7 +1277,8 @@ public sealed class Room
                     if (p.OccludedShots.Register(occludedTargetId, now))
                     {
                         p.OccludedShotAlerts++;
-                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts}");
+                        p.AntiCheat.Record(AntiCheatSignalKind.RepeatedOccludedShot, occludedTargetId, now, 0.65f);
+                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts} trust={p.AntiCheat.TrustScore}");
                     }
                 }
                 maxDist = worldDist;

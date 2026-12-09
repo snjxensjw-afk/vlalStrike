@@ -27,6 +27,7 @@ public sealed class NetServer
         public float LastPacketAt;
         public int Packets;
         public float WindowStart;
+        public readonly ProtocolAnomalyTracker ProtocolAnomalies = new();
     }
 
     private readonly Config _config;
@@ -189,9 +190,23 @@ public sealed class NetServer
                 peer.Disconnect();
                 return;
             }
-            session.LastPacketAt = now;
-
             byte type = reader.GetByte();
+            bool recognizedPacket = true;
+            bool payloadShapeValid = type switch
+            {
+                Protocol.CInput => reader.AvailableBytes == Protocol.InputBodySize,
+                Protocol.CPos => reader.AvailableBytes == Protocol.LegacyPosBodySize,
+                Protocol.CSelectWeapon => reader.AvailableBytes == 5,
+                Protocol.CTeam => reader.AvailableBytes == 1,
+                Protocol.CPing => reader.AvailableBytes == sizeof(float),
+                Protocol.CDiag => reader.AvailableBytes <= 1024,
+                Protocol.CRoomList or Protocol.CLeaveRoom or Protocol.CProfile or Protocol.CWeaponQuery =>
+                    reader.AvailableBytes == 0,
+                _ => true
+            };
+            if (!payloadShapeValid)
+                RecordProtocolAnomaly(session, type, now);
+
             switch (type)
             {
                 case Protocol.CHello:
@@ -239,7 +254,7 @@ public sealed class NetServer
                     HandleSetName(session, reader);
                     break;
                 case Protocol.CPos:
-                    HandlePos(session);
+                    HandlePos(session, reader);
                     break;
                 case Protocol.CWeaponQuery:
                     HandleWeaponQuery(session, now);
@@ -248,9 +263,19 @@ public sealed class NetServer
                     HandleDiag(session, reader);
                     break;
                 default:
+                    recognizedPacket = false;
                     if (_config.Verbose) Log($"unknown packet {type} from {peer.Address}");
                     break;
             }
+
+            if (!recognizedPacket)
+                RecordProtocolAnomaly(session, type, now);
+
+            // Only a recognized packet whose complete payload was consumed is
+            // valid activity. Unknown packets and truncated/overlong payloads
+            // must not keep an otherwise idle session alive.
+            if (recognizedPacket && payloadShapeValid && reader.AvailableBytes == 0)
+                session.LastPacketAt = now;
         }
         catch (Exception ex)
         {
@@ -260,6 +285,23 @@ public sealed class NetServer
         {
             reader.Recycle();
         }
+    }
+
+    private static void RecordProtocolAnomaly(Session session, byte packetType, float now)
+    {
+        // A single malformed/unknown packet can be a client bug. Only repeated
+        // protocol anomalies in a bounded window become strong server evidence.
+        if (!session.Authed || session.Player == null)
+            return;
+        if (!session.ProtocolAnomalies.TryRecord(now))
+            return;
+
+        session.Player.AntiCheat.Record(
+            AntiCheatSignalKind.ServerProtocolViolation,
+            packetType,
+            now,
+            0.95f,
+            session.Room?.Id ?? 0);
     }
 
     private void OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType)
@@ -536,6 +578,10 @@ public sealed class NetServer
         InputAccept result = session.Input.Enqueue(seq, dtTicks, moveX, moveZ, yaw, pitch, buttons);
         if (result == InputAccept.Accepted) return;
 
+        // Rejected/bursty input is diagnostic only: packet jitter and client
+        // compatibility issues must never lower a player's trust score.
+        session.Player.AntiCheat.Record(AntiCheatSignalKind.InvalidInputAdvisory, (int)result, now, 0.5f, session.Room.Id);
+
         if (_config.Verbose && now - session.LastInputDropLog >= 1f)
         {
             session.LastInputDropLog = now;
@@ -584,7 +630,22 @@ public sealed class NetServer
         if (now - session.LastDiagAt < 1f) return;
         session.LastDiagAt = now;
 
+        // Diagnostics are intentionally tiny, low-value telemetry. Bound the
+        // encoded payload before allocating a string, and reject trailing bytes.
+        if (reader.AvailableBytes > 1024) return;
         string text = reader.GetString();
+        if (reader.AvailableBytes != 0) return;
+
+        // Client detector/device messages are explicitly untrusted advisory data.
+        // Store them in the bounded session dossier for diagnostics only; they
+        // never change trust and never trigger a kick or ban.
+        if (session.Player != null)
+        {
+            if (text.StartsWith("ac:device:", StringComparison.Ordinal))
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.DeviceEnvironmentAdvisory, 0, now, 0.5f, session.Room?.Id ?? 0);
+            else if (text.StartsWith("ac:detector:", StringComparison.Ordinal))
+                session.Player.AntiCheat.Record(AntiCheatSignalKind.ClientIntegrityAdvisory, 0, now, 0.5f, session.Room?.Id ?? 0);
+        }
         // Never let a client write pages into the console or forge extra log lines.
         if (text.Length > 200) text = text[..200];
         text = text.Replace('\n', ' ').Replace('\r', ' ');
@@ -596,8 +657,12 @@ public sealed class NetServer
     /// positions. The first five packets per session are logged so a stale
     /// client is visible in the console, everything else is only counted.
     /// </summary>
-    private void HandlePos(Session session)
+    private void HandlePos(Session session, NetPacketReader reader)
     {
+        // CPos is a fixed-size legacy payload. Consume only the exact v6 body;
+        // malformed or truncated packets are not considered valid activity.
+        if (reader.AvailableBytes != Protocol.LegacyPosBodySize) return;
+        _ = reader.GetRemainingBytes();
         if (session.Room == null || session.Player == null) return;
 
         LegacyPosPackets++;
