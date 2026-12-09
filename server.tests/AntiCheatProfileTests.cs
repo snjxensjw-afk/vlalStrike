@@ -55,7 +55,7 @@ internal static class AntiCheatProfileTests
         for (int i = 0; i < 3; i++)
             corroborated.Record(AntiCheatSignalKind.ServerMovementViolation, i + 1, i * 2f + 1f, 1f);
         for (int i = 0; i < 2; i++)
-            corroborated.Record(AntiCheatSignalKind.ServerAimViolation, i + 20, i * 2f + 7f, 1f);
+            corroborated.Record(AntiCheatSignalKind.ServerProtocolViolation, i + 20, i * 2f + 7f, 1f);
 
         if (corroborated.TrustScore != 0 || !corroborated.PermanentActionEligible)
             throw new Exception("zero trust plus five strong signals from two independent server detector categories should qualify");
@@ -150,7 +150,7 @@ internal static class AntiCheatProfileTests
     {
         AntiCheatProfile profile = new();
         profile.Record(AntiCheatSignalKind.ServerMovementViolation, 7, 1f, 1f);
-        profile.Record(AntiCheatSignalKind.ServerAimViolation, 8, 3f, 1f);
+        profile.Record(AntiCheatSignalKind.ServerProtocolViolation, 8, 3f, 1f);
         profile.Reset();
 
         if (profile.TrustScore != AntiCheatProfile.InitialTrust ||
