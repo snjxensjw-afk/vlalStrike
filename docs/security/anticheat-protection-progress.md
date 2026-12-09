@@ -16,7 +16,7 @@ This document provides **100% coverage of the planned protection-barrier invento
 | B03 | Server-authoritative hit registration | Partial: server raycast, hitboxes, rewind history and occlusion evidence exist | Verify all weapon classes, body zones, rotated/non-uniform hitboxes, rewind limits, spawn protection, and map collision parity |
 | B04 | Wall / obstruction abuse | Advisory only: repeated occluded-shot evidence is recorded but does not reduce trust | Correlate with independently verified visibility/knowledge evidence; blind fire and legitimate map knowledge must not cause penalties |
 | B05 | Aim / Silent Aim | Not implemented as a strong detector | Use only server-verifiable trajectory/target/visibility evidence; never infer cheating from raw turn speed or sensitivity; high-sensitivity flicks must pass |
-| B06 | Input protocol integrity | Partial: strict v7 packet size, sequence and queue controls exist | Test malformed, duplicate, stale, reordered, burst, truncated, non-finite, and out-of-range frames; malformed input is diagnostic, not strong proof |
+| B06 | Input protocol integrity | Improved: strict v7 packet size, bounded queue/rate, finite-value checks, stale-sequence rejection, and a 4096-frame forward-jump guard; a rejected jump does not advance the session sequence | Test malformed, duplicate, stale, reordered, burst, truncated, non-finite, out-of-range and sequence-jump frames; malformed input is diagnostic, not strong proof |
 | B07 | Network abuse / rate limits | Partial: packet ceiling, per-tick queue limits, idle handling exist | Test packet floods, jitter, loss, reordering, reconnects, and server load; distinguish abuse from ordinary poor connectivity |
 | B08 | Device / Root / Emulator / runtime integrity | Advisory only: client heuristics exist | Add platform-supported attestation only if owner supplies supported integration; never permanently penalize on root/emulator heuristics alone |
 | B09 | Client integrity / tamper telemetry | Advisory only: ACTk/client events are untrusted | Validate schema, size, rate and freshness; treat as investigation signals only because clients can be modified or spoofed |
@@ -41,7 +41,7 @@ This document provides **100% coverage of the planned protection-barrier invento
 
 1. Close B01-B03 using server-authoritative physics and collision tests.
 2. Build B05 only from defensible server evidence; keep sensitivity-independent and avoid turn-speed thresholds.
-3. Harden B06-B07 and add adversarial protocol/network tests.
+3. Continue B06-B07 with adversarial protocol/network tests; B06 now rejects implausible sequence jumps without advancing the accepted sequence.
 4. Improve B10-B11 with deterministic evidence provenance and end-to-end tests.
 5. Keep B04, B08 and B09 advisory until independently corroborated.
 6. Define B12 with the repository owner; do not implement database or account enforcement without their approval.
