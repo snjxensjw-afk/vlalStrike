@@ -1560,8 +1560,7 @@ public sealed class Room
         p.Grounded = Collision.CheckGround(Map, pos);
         p.PosDriven = true;
         p.LastPosTime = now;
-        if (float.IsFinite(yaw)) p.Yaw = yaw % 360f;
-        if (float.IsFinite(pitch)) p.Pitch = Math.Clamp(pitch, -89f, 89f);
+        ApplyAimInput(p, yaw, pitch, now, now - p.LastAimUpdate);
 
         float moved = (pos - old).Length();
         if (Verbose && now - p.LastPosLog > 0.2f && moved > 0.15f)
