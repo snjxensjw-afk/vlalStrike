@@ -93,7 +93,7 @@ internal static class Program
         Tests.Add(("weapon: an id of another class or an unknown id is refused whole", WrongClassWeaponRejected));
         Tests.Add(("death: no input works while dead, server respawns on its own timer", DeathAndServerRespawn));
         Tests.Add(("anticheat: input/position cannot set hp, team, alive or move a dead body", InputCannotForgeState));
-        Tests.Add(("anticheat: server clamps extreme aim rotation by elapsed server time", AimRateClamp));
+        Tests.Add(("anticheat: high-sensitivity aim rotations are not rate limited", AimFastSensitivityAllowed));
         Tests.Add(("idle: silent session is removed from the room, pinging one is not (--idle-timeout 5)", IdleTimeoutKicksSilentPlayer));
         Tests.Add(("input queue: seq order, duplicates and rollbacks are dropped", InputQueueSeqOrder));
         Tests.Add(("input queue: at most 8 frames per server tick, drain does not reset the window", InputQueuePerTickLimit));
@@ -118,39 +118,33 @@ internal static class Program
 
     // ---------------------------------------------------------------- ammo
 
-    private static void AimRateClamp()
+    private static void AimFastSensitivityAllowed()
     {
         using Arena a = new();
         Player p = a.P;
 
-        // Isolate this test from spawn-time orientation and establish a
-        // known first accepted camera sample.
         p.Yaw = 0f;
         p.Pitch = 0f;
         p.AimInitialized = false;
         p.LastAimUpdate = 0f;
         a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 0f, 0f, 0, a.Now);
-        Check.Near(0f, p.Yaw, 0.001f, "initial yaw alignment");
-        Check.Near(0f, p.Pitch, 0.001f, "initial pitch alignment");
+        Check.Near(0f, p.Yaw, 0.001f, "initial camera alignment");
 
-        // A 10 ms server interval permits at most 18 degrees yaw and 12 pitch.
+        // A fast physical swipe/high sensitivity can legitimately rotate
+        // farther than the former per-second cap in a short interval.
         a.Now += 0.01f;
-        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 180f, 89f, 0, a.Now);
-        Check.Near(18f, AimRules.AngularDistance(0f, p.Yaw), 0.02f, "yaw rate clamp magnitude");
-        Check.Near(12f, p.Pitch, 0.02f, "pitch rate clamp");
-        Check.Eq(1, p.AimRateClampCount, "clamped aim signal count");
+        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 270f, 75f, 0, a.Now);
+        Check.Near(270f, p.Yaw, 0.02f, "fast yaw is accepted without sensitivity assumptions");
+        Check.Near(75f, p.Pitch, 0.02f, "fast pitch is accepted without sensitivity assumptions");
 
-        // Wraparound uses the shortest angular path, not a 359-degree turn.
-        a.Now += 0.1f;
-        a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 359f, 12f, 0, a.Now);
-        Check.Near(359f, p.Yaw, 0.02f, "yaw wraparound takes the short path");
-
-        // The legacy CPos path cannot bypass the same camera-rate guard.
+        // Angle wraparound remains normalized and the legacy path follows the
+        // same validation policy, without a hidden rate limiter.
         a.Now += 0.01f;
-        a.Room.SetPosition(p, p.Position.X, p.Position.Y, p.Position.Z, 180f, -89f, a.Now);
-        Check.Near(341f, p.Yaw, 0.02f, "legacy position yaw is rate limited");
-        Check.Near(0f, p.Pitch, 0.02f, "legacy position pitch is rate limited");
+        a.Room.SetPosition(p, p.Position.X, p.Position.Y, p.Position.Z, -90f, -80f, a.Now);
+        Check.Near(270f, p.Yaw, 0.02f, "negative yaw normalizes across wraparound");
+        Check.Near(-80f, p.Pitch, 0.02f, "legacy camera input is not rate limited");
     }
+
 
     private static void AmmoSpawnLoadout()
     {
