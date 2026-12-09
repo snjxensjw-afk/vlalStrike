@@ -60,7 +60,7 @@ internal static class BvhRaycastTests
     private static void PlayerRayInputValidation()
     {
         var target = new[] { (Id: 7, Feet: new Vector3(0f, 0f, 5f), Radius: 0.35f, Height: 1.8f) };
-        Check.True(Collision.RayPlayers(Vector3.Zero, new Vector3(0f, 0f, 5f), 10f,
+        Check.True(Collision.RayPlayers(new Vector3(0f, 0.35f, 0f), new Vector3(0f, 0f, 5f), 10f,
             target, out int id, out float distance, out _), "non-unit player ray should hit");
         Check.Eq(7, id, "hit target id");
         Check.Near(4.65f, distance, 1e-3f, "player ray distance is metres");
