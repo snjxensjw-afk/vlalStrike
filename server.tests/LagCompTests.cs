@@ -21,6 +21,7 @@ internal static class LagCompTests
         Program.AddTest(("hitreg: at 100 ms a shot at the body on screen hits, the live body misses", ShotHitsRewoundBody));
         Program.AddTest(("hitreg: history rewinds to the right moment and never past its ends", HistoryWindow));
         Program.AddTest(("hitreg: a respawn or teleport wipes the history, a rewound body cannot be hit at the old spot", HistoryResetsOnTeleport));
+        Program.AddTest(("hitreg: respawn always clears old position samples, even at a nearby spawn", HistoryClearsOnRespawn));
         Program.AddTest(("hitreg: the rewind window is the client render delay plus the measured trip", RewindWindow));
         Program.AddTest(("hitreg: invalid history samples are ignored and invalid rewind times use newest sample", InvalidHistoryInputs));
     }
@@ -130,6 +131,22 @@ internal static class LagCompTests
         // Respawn goes through the same guard: a backwards clock also resets.
         h.Record(9f, new Vector3(-5f, 0f, 0f), true);
         Check.Eq(1, h.Count, "history restarts when time jumps backwards");
+    }
+
+    private static void HistoryClearsOnRespawn()
+    {
+        using Arena a = new();
+        Player target = a.AddDummy(2);
+        target.History.Record(a.Now - 0.2f, target.Position, true);
+        target.History.Record(a.Now - 0.1f, target.Position + new Vector3(0.5f, 0f, 0f), true);
+        Check.Eq(2, target.History.Count, "pre-respawn samples are present");
+
+        // The next spawn can be close to the previous one; distance-based
+        // teleport detection alone is therefore not a reliable life boundary.
+        a.Room.Respawn(target, a.Now + 0.01f);
+        Check.Eq(0, target.History.Count, "respawn clears every sample regardless of spawn distance");
+        Check.Near(target.Position.X, target.History.At(a.Now, Vector3.Zero).X, 1e-4f,
+            "an empty post-respawn history falls back to the current authoritative position");
     }
 
     private static void InvalidHistoryInputs()
