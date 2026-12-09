@@ -22,6 +22,7 @@ public sealed class NetServer
         public int LegacyPosCount;
         public int LegacyInputCount;
         public float LastInputDropLog;
+        public float LastDiagAt;
         public float ConnectedAt;
         public float LastPacketAt;
         public int Packets;
@@ -172,14 +173,23 @@ public sealed class NetServer
             if (!_sessions.TryGetValue(peer, out Session? session)) return;
 
             float now = Now;
-            session.LastPacketAt = now;
             if (now - session.WindowStart >= 1f)
             {
                 session.WindowStart = now;
                 session.Packets = 0;
             }
             session.Packets++;
-            if (session.Packets > 500) return;
+            if (session.Packets > 500)
+            {
+                // Do not let a packet flood keep an otherwise idle session
+                // alive. 500 packets/s is far above the normal client traffic
+                // budget; disconnect once the per-peer processing ceiling is hit.
+                if (session.Packets == 501)
+                    Log($"rate limit disconnect {peer.Address}: more than 500 packets/s");
+                peer.Disconnect();
+                return;
+            }
+            session.LastPacketAt = now;
 
             byte type = reader.GetByte();
             switch (type)
@@ -565,9 +575,17 @@ public sealed class NetServer
 
     private void HandleDiag(Session session, NetPacketReader reader)
     {
+        // Diagnostic messages are not an authentication mechanism. Ignore
+        // them until the session has completed CHello, and rate-limit each
+        // authenticated session so this low-value endpoint cannot flood logs.
+        if (!session.Authed) return;
+
+        float now = Now;
+        if (now - session.LastDiagAt < 1f) return;
+        session.LastDiagAt = now;
+
         string text = reader.GetString();
-        // Diagnostics are only logged: never let a client write pages into the
-        // console or forge extra log lines.
+        // Never let a client write pages into the console or forge extra log lines.
         if (text.Length > 200) text = text[..200];
         text = text.Replace('\n', ' ').Replace('\r', ' ');
         Console.WriteLine($"[diag] {session.AccountId} {text}");

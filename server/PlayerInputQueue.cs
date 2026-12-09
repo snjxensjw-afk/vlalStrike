@@ -84,7 +84,8 @@ public sealed class PlayerInputQueue
 
     public InputAccept Enqueue(uint seq, byte dtTicks, float moveX, float moveZ, float yaw, float pitch, byte buttons)
     {
-        if (!float.IsFinite(moveX) || !float.IsFinite(moveZ) || !float.IsFinite(yaw) || !float.IsFinite(pitch))
+        if (!float.IsFinite(moveX) || !float.IsFinite(moveZ) || !float.IsFinite(yaw) || !float.IsFinite(pitch) ||
+            (buttons & ~Protocol.ValidInputButtons) != 0)
         {
             DroppedInvalid++;
             return InputAccept.Invalid;
@@ -117,7 +118,7 @@ public sealed class PlayerInputQueue
             seq, dt,
             Math.Clamp(moveX, -1f, 1f),
             Math.Clamp(moveZ, -1f, 1f),
-            yaw % 360f,
+            (yaw % 360f + 360f) % 360f,
             Math.Clamp(pitch, -89f, 89f),
             buttons);
         _count++;
