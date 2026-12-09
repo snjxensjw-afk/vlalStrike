@@ -27,6 +27,7 @@ internal static class MovementTests
         Program.AddTest(("server move: a 30 Hz tick moves the same distance as 50 Hz", ServerTickRateIndependent));
         Program.AddTest(("server room: queued-input movement stays stable at 30 Hz and 50 Hz", RoomTickRateIndependent));
         Program.AddTest(("server room: bursty queued input preserves movement under packet jitter", RoomInputJitterIndependent));
+        Program.AddTest(("server room: a jump tap survives press and release in one input batch", RoomBatchedJumpTap));
     }
 
     private static MoveConfig Config() => MoveConfig.CreateDefault();
@@ -209,6 +210,47 @@ internal static class MovementTests
         Check.True(at30Hz > 1f && at50Hz > 1f, "both room tick rates move the player");
         Check.True(MathF.Abs(at30Hz - at50Hz) < 0.15f,
             $"room integration differs by {MathF.Abs(at30Hz - at50Hz):F3} m (30 Hz={at30Hz:F3}, 50 Hz={at50Hz:F3})");
+    }
+
+    private static void RoomBatchedJumpTap()
+    {
+        using Arena arena = new(GameMode.Tdm, Builder.Flat());
+        Player player = arena.P;
+        PlayerInputQueue queue = PlayerInputs.GetOrCreate(player.Id);
+        queue.Reset();
+
+        try
+        {
+            // Isolate batching from spawn/ground-acquisition timing.
+            player.Motor.Position = player.Position;
+            player.Motor.Grounded = true;
+            player.Motor.HadGround = true;
+            player.Motor.GroundNormal = Vector3.UnitY;
+            player.Motor.GroundAngle = 0f;
+            player.Grounded = true;
+
+            Vector3 start = player.Position;
+            queue.BeginTick();
+            Check.Eq(InputAccept.Accepted,
+                queue.Enqueue(1, 1, 0f, 0f, player.Yaw, player.Pitch, Protocol.BtnJump),
+                "jump press frame is accepted");
+            Check.Eq(InputAccept.Accepted,
+                queue.Enqueue(2, 1, 0f, 0f, player.Yaw, player.Pitch, 0),
+                "jump release frame is accepted");
+
+            // At 30 Hz both client frames are drained before one 20 ms step.
+            arena.Step(1f / 30f, 1f / 30f);
+
+            Check.True(player.Position.Y > start.Y + 0.08f,
+                $"batched jump tap produces upward movement (delta={player.Position.Y - start.Y:F3} m)");
+            Check.True(!player.Motor.JumpDone,
+                "the motor records the jump even though the final button state is released");
+            Check.True(!player.PendingJumpPress, "the queued jump edge is consumed exactly once");
+        }
+        finally
+        {
+            PlayerInputs.Remove(player.Id);
+        }
     }
 
     private static void RoomInputJitterIndependent()
