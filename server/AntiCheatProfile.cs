@@ -46,9 +46,10 @@ public sealed class AntiCheatProfile
     public IReadOnlyCollection<AntiCheatEvidence> Evidence => _evidence.ToArray();
 
     /// <summary>
-    /// Records a signal. Only independently corroborated, high-confidence
-    /// server evidence may reduce trust. Occluded shots are currently advisory:
-    /// the server cannot distinguish wallhack use from legitimate blind fire.
+    /// Records a signal. High-confidence server movement/aim violations may
+    /// reduce trust; permanent-action eligibility still requires multiple
+    /// detector categories. Occluded shots remain advisory because blind fire
+    /// cannot be distinguished from wallhack use by this signal alone.
     /// </summary>
     public bool Record(AntiCheatSignalKind kind, int subjectId, float now, float confidence)
     {
