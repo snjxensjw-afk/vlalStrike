@@ -6,11 +6,12 @@
 - Client ACTk callbacks and Android root/emulator heuristics are untrusted telemetry. They are useful for investigation but can be spoofed, bypassed, or triggered by legitimate development devices and custom ROMs.
 - Rejected, malformed, duplicated, bursty, or out-of-order input is diagnostic only. Network instability is not proof of cheating and does not reduce trust.
 - The evidence profile is bounded and session-local. It does not write to a database, persist between sessions, disconnect players, or ban accounts.
-- A zero trust score is exposed as permanent-action eligibility only. The repository currently has no owner-approved durable account penalty pipeline in this anti-cheat scope.
+- A zero trust score alone is not enough: permanent-action eligibility additionally requires at least five strong server-side signals from at least two independent detector categories. The profile only exposes eligibility; it does not execute a ban. The repository currently has no owner-approved durable account penalty pipeline in this anti-cheat scope.
 
 ## Current implementation
 
 - Repeated occluded-shot evidence contributes 20 trust points per server-confirmed alert, after the detector's four-shot same-target evidence window.
+- Permanent-action eligibility requires corroboration from two independent server-side detector categories; repeating one heuristic alone cannot qualify.
 - Strong server movement evidence has a reserved signal type but is not yet connected to a movement detector.
 - Client detector, device environment, and rejected-input events are recorded as advisory evidence with zero trust penalty.
 - Evidence history is capped at 64 entries per session; the total counter remains available for diagnostics.
