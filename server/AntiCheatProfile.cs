@@ -41,6 +41,7 @@ public sealed class AntiCheatProfile
     public int TrustScore { get; private set; } = InitialTrust;
     public int TotalEvidenceCount { get; private set; }
     public int StrongEvidenceCount { get; private set; }
+    public int DeduplicationEntryCount => _lastRecorded.Count;
     // Require corroboration from at least two independent server-side detector
     // categories. Repeating one heuristic alone can never qualify an account.
     public bool PermanentActionEligible => TrustScore == 0 && StrongEvidenceCount >= 5 && _strongSignalKinds.Count >= 2;
