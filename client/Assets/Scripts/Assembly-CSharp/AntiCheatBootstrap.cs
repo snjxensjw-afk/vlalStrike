@@ -62,7 +62,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
         {
             SpeedHackDetector.StartDetection(OnSpeedHackDetected, 1f, 3, 30);
             if (SpeedHackDetector.Instance != null)
-                DontDestroyOnLoad(SpeedHackDetector.Instance.gameObject);
+                DontDestroyOnLoad(SpeedHackDetector.Instance.transform.root.gameObject);
             Debug.Log("[AntiCheat] speed monitor started");
         }
         catch (Exception exception)
@@ -74,7 +74,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
         {
             ObscuredCheatingDetector.StartDetection(OnObscuredValueTampered);
             if (ObscuredCheatingDetector.Instance != null)
-                DontDestroyOnLoad(ObscuredCheatingDetector.Instance.gameObject);
+                DontDestroyOnLoad(ObscuredCheatingDetector.Instance.transform.root.gameObject);
             Debug.Log("[AntiCheat] protected-value monitor started");
         }
         catch (Exception exception)
@@ -91,7 +91,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
                 WallHackDetector.Instance.CheckRigidbody = true;
                 WallHackDetector.Instance.CheckController = true;
                 WallHackDetector.Instance.CheckRaycast = true;
-                DontDestroyOnLoad(WallHackDetector.Instance.gameObject);
+                DontDestroyOnLoad(WallHackDetector.Instance.transform.root.gameObject);
             }
             Debug.Log("[AntiCheat] physics/raycast integrity probes started; wireframe probe unavailable without ACTk shader");
         }
@@ -110,7 +110,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
             {
                 InjectionDetector.StartDetection(OnInjectionDetected);
                 if (InjectionDetector.Instance != null)
-                    DontDestroyOnLoad(InjectionDetector.Instance.gameObject);
+                    DontDestroyOnLoad(InjectionDetector.Instance.transform.root.gameObject);
                 Debug.Log("[AntiCheat] assembly-signature monitor started");
             }
             catch (Exception exception)
