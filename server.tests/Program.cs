@@ -160,9 +160,10 @@ internal static class Program
         Check.True(!evidence.Register(7, 10f), "first blocked shot is not an alert");
         Check.True(!evidence.Register(7, 11f), "second blocked shot is not an alert");
         Check.True(!evidence.Register(8, 11.5f), "changing target starts a fresh evidence window");
-        Check.True(!evidence.Register(8, 12f), "third shot at the new target is not an alert");
-        Check.True(evidence.Register(8, 13f), "fourth repeated blocked shot triggers evidence");
-        Check.True(!evidence.Register(8, 13.1f), "evidence counter resets after an alert");
+        Check.True(!evidence.Register(8, 12f), "second shot at the new target is not an alert");
+        Check.True(!evidence.Register(8, 13f), "third shot at the new target is not an alert");
+        Check.True(evidence.Register(8, 13.1f), "fourth repeated blocked shot triggers evidence");
+        Check.True(!evidence.Register(8, 13.2f), "evidence counter resets after an alert");
 
         evidence.Reset();
         Check.True(!evidence.Register(9, 20f), "new window starts clean");
