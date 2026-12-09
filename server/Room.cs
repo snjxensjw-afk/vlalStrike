@@ -108,6 +108,8 @@ public sealed class Player
     public float MoveX;
     public float MoveZ;
     public byte Buttons;
+    /// <summary>A jump press edge received between server simulation steps.</summary>
+    public bool PendingJumpPress;
     public bool Crouch;
     public readonly List<int> Cache = new();
     public float JoinedAt;
@@ -440,6 +442,8 @@ public sealed class Room
                         p.MoveZ = frame.MoveZ;
                         requestedYaw = frame.Yaw;
                         requestedPitch = frame.Pitch;
+                        if ((frame.Buttons & Protocol.BtnJump) != 0 && (p.Buttons & Protocol.BtnJump) == 0)
+                            p.PendingJumpPress = true;
                         p.Buttons = frame.Buttons;
                         p.Crouch = (frame.Buttons & Protocol.BtnCrouch) != 0;
                         p.LastInputSeq = frame.Seq;
@@ -721,6 +725,7 @@ public sealed class Room
         // next tick and loops respawn -> dead -> respawn.
         p.LastInputTime = now;
         p.Buttons = 0;
+        p.PendingJumpPress = false;
         p.Crouch = false;
         p.Grounded = false;
         p.MoveX = 0f;
@@ -897,7 +902,7 @@ public sealed class Room
         {
             MoveX = p.MoveX,
             MoveZ = p.MoveZ,
-            Buttons = MoveButtonsOf(p.Buttons),
+            Buttons = MoveButtonsOf(p.PendingJumpPress ? (byte)(p.Buttons | Protocol.BtnJump) : p.Buttons),
             Yaw = p.Yaw,
             Pitch = p.Pitch,
             Dt = dt,
@@ -909,6 +914,7 @@ public sealed class Room
         if (p.Zombie) cfg.PlayerSpeed = 0.2f;
         float mass = p.Zombie ? 0f : WeaponFor(p, SlotOf(p)).Mass;
 
+        p.PendingJumpPress = false;
         p.Motor.Position = p.Position;
         MoveSim.Step(ref p.Motor, in input, in cfg, mass, IsClimbVolume(p.Position), _world);
         p.Position = p.Motor.Position;
@@ -1057,6 +1063,7 @@ public sealed class Room
         p.Grounded = false;
         p.Motor = MoveState.Create(trigger.To);
         p.MoveAcc = 0f;
+        p.PendingJumpPress = false;
         if (MathF.Abs(trigger.Yaw) > 0.01f) p.Yaw = trigger.Yaw;
         p.LastPosTime = now;
         p.NextTeleportAt = now + 1.5f;
