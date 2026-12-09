@@ -51,6 +51,7 @@ public sealed class Player
     public OccludedShotEvidence OccludedShots;
     public int OccludedShotCount;
     public int OccludedShotAlerts;
+    public AntiCheatDossier AntiCheat { get; } = new();
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -1268,7 +1269,13 @@ public sealed class Room
                     if (p.OccludedShots.Register(occludedTargetId, now))
                     {
                         p.OccludedShotAlerts++;
-                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} alerts={p.OccludedShotAlerts}");
+                        // Only the repeated, server-confirmed pattern is scored.
+                        // A single blocked shot never reduces trust.
+                        p.AntiCheat.Record(AntiCheatSignalKind.RepeatedOccludedShot,
+                            AntiCheatConfidence.High, 15, now, occludedTargetId,
+                            "Repeated shots intersected the same target behind server geometry");
+                        Console.WriteLine($"[anticheat] repeated wall-shot evidence player={p.Id} target={occludedTargetId} " +
+                                          $"alerts={p.OccludedShotAlerts} trust={p.AntiCheat.Trust} evidence={p.AntiCheat.TotalEvidence}");
                     }
                 }
                 maxDist = worldDist;
