@@ -51,8 +51,9 @@ public readonly struct InputFrame
 ///    player run faster than 4 ticks of client time per frame);
 ///  * the buffer keeps the newest frames when full and never overwrites an
 ///    old one, so simulation stays in order;
-///  * dt is clamped to 1..4 ticks (1/60 s) and its sum is kept, so the room
-///    can simulate exactly the client time that was accepted.
+///  * dt is clamped to 1..4 ticks (1/60 s) and retained as bounded telemetry.
+///    Authoritative movement advances on server time and the shared fixed step;
+///    client-provided dt never controls simulation time.
 /// Not thread-safe: LiteNetLib is polled and Room ticks on the same thread.
 /// </summary>
 public sealed class PlayerInputQueue
