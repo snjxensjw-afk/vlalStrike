@@ -189,9 +189,8 @@ public sealed class NetServer
                 peer.Disconnect();
                 return;
             }
-            session.LastPacketAt = now;
-
             byte type = reader.GetByte();
+            bool recognizedPacket = true;
             switch (type)
             {
                 case Protocol.CHello:
@@ -239,7 +238,7 @@ public sealed class NetServer
                     HandleSetName(session, reader);
                     break;
                 case Protocol.CPos:
-                    HandlePos(session);
+                    HandlePos(session, reader);
                     break;
                 case Protocol.CWeaponQuery:
                     HandleWeaponQuery(session, now);
@@ -248,9 +247,16 @@ public sealed class NetServer
                     HandleDiag(session, reader);
                     break;
                 default:
+                    recognizedPacket = false;
                     if (_config.Verbose) Log($"unknown packet {type} from {peer.Address}");
                     break;
             }
+
+            // Only a recognized packet whose complete payload was consumed is
+            // valid activity. Unknown packets and truncated/overlong payloads
+            // must not keep an otherwise idle session alive.
+            if (recognizedPacket && reader.AvailableBytes == 0)
+                session.LastPacketAt = now;
         }
         catch (Exception ex)
         {
@@ -610,8 +616,12 @@ public sealed class NetServer
     /// positions. The first five packets per session are logged so a stale
     /// client is visible in the console, everything else is only counted.
     /// </summary>
-    private void HandlePos(Session session)
+    private void HandlePos(Session session, NetPacketReader reader)
     {
+        // CPos is a fixed-size legacy payload. Consume only the exact v6 body;
+        // malformed or truncated packets are not considered valid activity.
+        if (reader.AvailableBytes != Protocol.LegacyPosBodySize) return;
+        _ = reader.GetRemainingBytes();
         if (session.Room == null || session.Player == null) return;
 
         LegacyPosPackets++;
