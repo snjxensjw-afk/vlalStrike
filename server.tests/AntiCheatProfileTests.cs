@@ -11,6 +11,8 @@ internal static class AntiCheatProfileTests
         Program.AddTest(("anticheat: independent strong server evidence is required for permanent-action eligibility", ZeroTrustIsPermanentActionEligible));
         Program.AddTest(("anticheat: invalid evidence values are rejected", InvalidEvidenceRejected));
         Program.AddTest(("anticheat: evidence history is bounded", EvidenceHistoryBounded));
+        Program.AddTest(("anticheat: duplicate and out-of-order evidence is rejected", DuplicateAndOutOfOrderEvidenceRejected));
+        Program.AddTest(("anticheat: reset clears all session evidence and trust state", ResetClearsSessionState));
     }
 
     private static void ClientWarningsAreAdvisory()
@@ -81,5 +83,36 @@ internal static class AntiCheatProfileTests
             throw new Exception("evidence queue exceeded its configured bound");
         if (profile.TotalEvidenceCount != AntiCheatProfile.EvidenceCapacity + 10)
             throw new Exception("total evidence counter lost events");
+    }
+
+    private static void DuplicateAndOutOfOrderEvidenceRejected()
+    {
+        AntiCheatProfile profile = new();
+        if (!profile.Record(AntiCheatSignalKind.ServerMovementViolation, 42, 10f, 1f))
+            throw new Exception("first strong signal should be recorded");
+        if (profile.Record(AntiCheatSignalKind.ServerMovementViolation, 42, 11f, 1f))
+            throw new Exception("duplicate signal inside the deduplication window should be rejected");
+        if (profile.Record(AntiCheatSignalKind.ServerMovementViolation, 42, 9f, 1f))
+            throw new Exception("out-of-order signal should be rejected");
+        if (profile.TrustScore != 80 || profile.StrongEvidenceCount != 1 || profile.TotalEvidenceCount != 1)
+            throw new Exception("duplicate or out-of-order signal changed trust/evidence counters");
+    }
+
+    private static void ResetClearsSessionState()
+    {
+        AntiCheatProfile profile = new();
+        profile.Record(AntiCheatSignalKind.ServerMovementViolation, 7, 1f, 1f);
+        profile.Record(AntiCheatSignalKind.ServerAimViolation, 8, 3f, 1f);
+        profile.Reset();
+
+        if (profile.TrustScore != AntiCheatProfile.InitialTrust ||
+            profile.StrongEvidenceCount != 0 ||
+            profile.TotalEvidenceCount != 0 ||
+            profile.Evidence.Count != 0 ||
+            profile.PermanentActionEligible)
+            throw new Exception("reset did not clear the complete session profile");
+
+        if (!profile.Record(AntiCheatSignalKind.ServerMovementViolation, 7, 1f, 1f))
+            throw new Exception("reset must clear deduplication timestamps for a new session");
     }
 }
