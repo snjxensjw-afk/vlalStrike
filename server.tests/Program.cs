@@ -139,6 +139,12 @@ internal static class Program
         a.Now += 0.1f;
         a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 359f, 12f, 0, a.Now);
         Check.Near(359f, p.Yaw, 0.02f, "yaw wraparound takes the short path");
+
+        // The legacy CPos path cannot bypass the same camera-rate guard.
+        a.Now += 0.01f;
+        a.Room.SetPosition(p, p.Position.X, p.Position.Y, p.Position.Z, 180f, -89f, a.Now);
+        Check.Near(17f, p.Yaw, 0.02f, "legacy position yaw is rate limited");
+        Check.Near(0f, p.Pitch, 0.02f, "legacy position pitch is rate limited");
     }
 
     private static void AmmoSpawnLoadout()
