@@ -115,6 +115,10 @@ public sealed class MapGeometry
         g.DefaultContactOffset = br.ReadSingle();
         g.SolverIterations = br.ReadInt32();
         g.FixedDeltaTime = br.ReadSingle();
+        if (!IsFinite(g.Gravity) || !float.IsFinite(g.DefaultContactOffset) ||
+            g.DefaultContactOffset < 0f || g.SolverIterations <= 0 ||
+            !float.IsFinite(g.FixedDeltaTime) || g.FixedDeltaTime <= 0f)
+            throw new InvalidDataException("invalid physics settings in " + path);
         g.QueriesHitTriggers = br.ReadByte() != 0;
         g.QueriesHitBackfaces = br.ReadByte() != 0;
         g.LayerCollides = new bool[32 * 32];
@@ -122,8 +126,13 @@ public sealed class MapGeometry
 
         g.Min = ReadVec3(br);
         g.Max = ReadVec3(br);
+        if (!IsFinite(g.Min) || !IsFinite(g.Max) ||
+            g.Min.X > g.Max.X || g.Min.Y > g.Max.Y || g.Min.Z > g.Max.Z)
+            throw new InvalidDataException("invalid map bounds in " + path);
 
         int colliderCount = checked((int)br.ReadUInt32());
+        if (colliderCount > 250_000)
+            throw new InvalidDataException("too many colliders in " + path);
         List<Shape> shapes = new(colliderCount);
         List<Tri> triangles = new(4096);
         List<int> triShape = new(4096);
