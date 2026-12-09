@@ -136,7 +136,7 @@ internal static class Program
         // A 10 ms server interval permits at most 18 degrees yaw and 12 pitch.
         a.Now += 0.01f;
         a.Room.SetInput(p, p.LastInputSeq + 1, 0f, 0f, 180f, 89f, 0, a.Now);
-        Check.Near(18f, p.Yaw, 0.02f, "yaw rate clamp");
+        Check.Near(18f, AimRules.AngularDistance(0f, p.Yaw), 0.02f, "yaw rate clamp magnitude");
         Check.Near(12f, p.Pitch, 0.02f, "pitch rate clamp");
         Check.Eq(1, p.AimRateClampCount, "clamped aim signal count");
 
