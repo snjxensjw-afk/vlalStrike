@@ -39,8 +39,8 @@ internal static class MapGeometryTests
     private static void InvalidDimensionsRejected()
     {
         string path = WriteFixture("invalid-box", ShapeType.Box, Matrix4x4.Identity,
-            bw => { WriteVec3(bw, Vector3.Zero); WriteVec3(bw, new Vector3(2f, 0f, 2f)); });
-        Check.True(ThrowsInvalidData(path), "zero-sized box must reject the map");
+            bw => { WriteVec3(bw, Vector3.Zero); WriteVec3(bw, new Vector3(2f, float.NaN, 2f)); });
+        Check.True(ThrowsInvalidData(path), "non-finite box dimensions must reject the map");
     }
 
     private static void InvalidMeshIndicesRejected()
