@@ -44,6 +44,10 @@ public sealed class Player
     public float MoveAcc;
     public float Yaw;
     public float Pitch;
+    // Aim rate state is server-owned; one initial alignment is allowed on join.
+    public bool AimInitialized;
+    public float LastAimUpdate;
+    public int AimRateClampCount;
     public bool Grounded;
     /// <summary>
     /// Where this body stood on the last few ticks, used to rewind shots to
@@ -424,18 +428,22 @@ public sealed class Room
                     // "keep the last controls" (packet jitter), never a reset.
                     p.PosDriven = false;
                     int frames = input.Drain(_inputFrames, PlayerInputQueue.MaxPerTick);
+                    float requestedYaw = p.Yaw;
+                    float requestedPitch = p.Pitch;
                     for (int i = 0; i < frames; i++)
                     {
                         InputFrame frame = _inputFrames[i];
                         p.MoveX = frame.MoveX;
                         p.MoveZ = frame.MoveZ;
-                        p.Yaw = frame.Yaw;
-                        p.Pitch = frame.Pitch;
+                        requestedYaw = frame.Yaw;
+                        requestedPitch = frame.Pitch;
                         p.Buttons = frame.Buttons;
                         p.Crouch = (frame.Buttons & Protocol.BtnCrouch) != 0;
                         p.LastInputSeq = frame.Seq;
                         p.LastInputTime = now;
                     }
+                    if (frames > 0)
+                        ApplyAimInput(p, requestedYaw, requestedPitch, now, dt);
 
                     // The body advances on the client's fixed step, not on packet
                     // arrival: a tick with three frames and a tick with none both
@@ -1467,10 +1475,36 @@ public sealed class Room
         p.LastInputTime = now;
         p.MoveX = Math.Clamp(moveX, -1f, 1f);
         p.MoveZ = Math.Clamp(moveZ, -1f, 1f);
-        if (float.IsFinite(yaw)) p.Yaw = yaw % 360f;
-        if (float.IsFinite(pitch)) p.Pitch = Math.Clamp(pitch, -89f, 89f);
+        ApplyAimInput(p, yaw, pitch, now, now - p.LastAimUpdate);
         p.Buttons = buttons;
         p.Crouch = (buttons & Protocol.BtnCrouch) != 0;
+    }
+
+    private static void ApplyAimInput(Player p, float requestedYaw, float requestedPitch, float now, float elapsed)
+    {
+        if (!float.IsFinite(requestedYaw) || !float.IsFinite(requestedPitch) || !float.IsFinite(now))
+            return;
+
+        if (!p.AimInitialized)
+        {
+            p.Yaw = AimRules.NormalizeYaw(requestedYaw);
+            p.Pitch = Math.Clamp(requestedPitch, -89f, 89f);
+            p.AimInitialized = true;
+            p.LastAimUpdate = now;
+            return;
+        }
+
+        // Use server elapsed time, not the number of received frames. Packet
+        // bursts therefore cannot multiply the permitted camera rotation.
+        float dt = Math.Clamp(float.IsFinite(elapsed) ? elapsed : 0f, 0.001f, 0.25f);
+        AimRules.ClampAngles(p.Yaw, p.Pitch, requestedYaw, requestedPitch,
+            AimRules.MaxYawDegreesPerSecond * dt,
+            AimRules.MaxPitchDegreesPerSecond * dt,
+            out float yaw, out float pitch, out bool clamped);
+        p.Yaw = yaw;
+        p.Pitch = pitch;
+        if (clamped) p.AimRateClampCount++;
+        p.LastAimUpdate = now;
     }
 
     public void SetPosition(Player p, float x, float y, float z, float yaw, float pitch, float now)
