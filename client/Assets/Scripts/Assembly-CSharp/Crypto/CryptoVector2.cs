@@ -78,7 +78,7 @@ namespace Crypto
 			{
 				return false;
 			}
-			return obj is CryptoVector2 && Equals((CryptoVector2)obj);
+			return Equals((CryptoVector2)obj);
 		}
 
 		public bool Equals(CryptoVector2 obj)
