@@ -12,6 +12,14 @@ namespace Crypto
 		[SerializeField]
 		private int[] hiddenValue;
 
+		// Lightweight serialized consistency tag. This is tamper telemetry, not
+		// a cryptographic secret; client memory can still be modified by an attacker.
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoString(string value)
 		{
 			SetValue(value);
@@ -22,6 +30,8 @@ namespace Crypto
 			System.Random random = new System.Random();
 			cryptoKey = random.Next(-500, 500);
 			hiddenValue = Encrypt(value, cryptoKey);
+			integrityTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
+			integrityInitialized = true;
 		}
 
 		public static int[] Encrypt(string text, int key)
@@ -51,7 +61,33 @@ namespace Crypto
 			{
 				result = Decrypt(hiddenValue, cryptoKey);
 			}
+			int currentTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
+			if (!integrityInitialized)
+			{
+				// One-time migration for values serialized before the integrity tag existed.
+				integrityTag = currentTag;
+				integrityInitialized = true;
+			}
+			else if (integrityTag != currentTag)
+			{
+				CryptoDetector.Detected();
+			}
 			return result;
+		}
+
+		private static int CalculateIntegrityTag(int[] value, int key)
+		{
+			unchecked
+			{
+				int hash = (int)2166136261;
+				hash = (hash ^ key) * 16777619;
+				if (value != null)
+				{
+					for (int i = 0; i < value.Length; i++)
+						hash = (hash ^ value[i]) * 16777619;
+				}
+				return hash;
+			}
 		}
 
 		public override bool Equals(object obj)
