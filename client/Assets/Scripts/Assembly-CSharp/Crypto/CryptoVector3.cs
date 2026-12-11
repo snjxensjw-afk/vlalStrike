@@ -65,7 +65,7 @@ namespace Crypto
 		{
 			CheckIntegrity();
 			Vector3 vector = new Vector3(cryptoKey.x - hiddenValue.x + roundValue.x, cryptoKey.y - hiddenValue.y + roundValue.y, cryptoKey.z - hiddenValue.z + roundValue.z);
-			if (vector != fakeValue)
+			if (!vector.Equals(fakeValue))
 			{
 				CryptoDetector.Detected();
 			}
