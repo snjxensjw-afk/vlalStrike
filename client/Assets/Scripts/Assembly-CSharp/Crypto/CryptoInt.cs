@@ -68,16 +68,12 @@ namespace Crypto
 
 		public override bool Equals(object obj)
 		{
-			if (!(obj is CryptoInt))
-			{
-				return false;
-			}
-			return Equals((CryptoInt)obj);
+			return obj is CryptoInt && Equals((CryptoInt)obj);
 		}
 
 		public bool Equals(CryptoInt obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()
