@@ -31,8 +31,7 @@ namespace Crypto
 
 		public void SetValue(float value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-5000, 5000);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-5000, 5000);
 			roundValue = value - (float)(int)value;
 			fakeValue = value;
 			hiddenValue = cryptoKey - (int)value;
