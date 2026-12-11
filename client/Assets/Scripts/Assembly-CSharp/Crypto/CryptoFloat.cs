@@ -18,6 +18,12 @@ namespace Crypto
 		[SerializeField]
 		private float fakeValue;
 
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoFloat(float value)
 		{
 			SetValue(value);
@@ -30,10 +36,34 @@ namespace Crypto
 			roundValue = value - (float)(int)value;
 			fakeValue = value;
 			hiddenValue = cryptoKey - (int)value;
+			RefreshIntegrityTag();
+		}
+
+		private void RefreshIntegrityTag()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			integrityTag = hash;
+			integrityInitialized = true;
+		}
+
+		private void CheckIntegrity()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			if (!integrityInitialized) { RefreshIntegrityTag(); return; }
+			if (integrityTag != hash) CryptoDetector.Detected();
 		}
 
 		private float GetValue()
 		{
+			CheckIntegrity();
 			float num = (float)(cryptoKey - hiddenValue) + roundValue;
 			if (num != fakeValue)
 			{
