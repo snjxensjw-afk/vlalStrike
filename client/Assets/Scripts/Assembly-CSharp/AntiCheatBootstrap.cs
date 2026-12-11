@@ -104,7 +104,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
         if (Resources.Load<TextAsset>("fndid") == null)
         {
-            Debug.LogWarning("[AntiCheat] assembly-signature monitor not started: Resources/fndid allow-list is absent");
+            Debug.LogWarning("[AntiCheat] managed-assembly allow-list monitor not started: Resources/fndid is absent; this detector would not verify modified bytes of existing assemblies");
         }
         else
         {
@@ -113,7 +113,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
                 InjectionDetector.StartDetection(OnInjectionDetected);
                 if (InjectionDetector.Instance != null)
                     DontDestroyOnLoad(InjectionDetector.Instance.transform.root.gameObject);
-                Debug.Log("[AntiCheat] assembly-signature monitor started");
+                Debug.Log("[AntiCheat] managed-assembly allow-list monitor started (unexpected loaded assemblies only; not binary integrity verification)");
             }
             catch (Exception exception)
             {
