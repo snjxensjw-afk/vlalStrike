@@ -32,8 +32,7 @@ namespace Crypto
 
 		private int GetRandomValue(bool even)
 		{
-			System.Random random = new System.Random();
-			int num = random.Next(0, 5000);
+			int num = CryptoIntegrityTag.RandomInt(0, 5000);
 			if (num % 2 == ((!even) ? 1 : 0))
 			{
 				return num;
