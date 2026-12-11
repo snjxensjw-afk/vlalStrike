@@ -1,3 +1,5 @@
+using System;
+using System.Security.Cryptography;
 using UnityEngine;
 
 namespace Crypto
@@ -9,6 +11,23 @@ namespace Crypto
     /// </summary>
     internal static class CryptoIntegrityTag
     {
+        private static readonly RandomNumberGenerator Generator = RandomNumberGenerator.Create();
+        private static readonly object RandomLock = new object();
+
+        internal static int RandomInt(int minInclusive, int maxExclusive)
+        {
+            if (maxExclusive <= minInclusive)
+                throw new ArgumentOutOfRangeException(nameof(maxExclusive));
+            byte[] bytes = new byte[4];
+            uint sample;
+            lock (RandomLock)
+            {
+                Generator.GetBytes(bytes);
+                sample = BitConverter.ToUInt32(bytes, 0);
+            }
+            return minInclusive + (int)(sample % (uint)(maxExclusive - minInclusive));
+        }
+
         internal static int Start
         {
             get { return unchecked((int)2166136261); }
