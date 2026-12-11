@@ -28,8 +28,7 @@ namespace Crypto
 
 		public void SetValue(string value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-500, 500);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-500, 500);
 			hiddenValue = Encrypt(value ?? string.Empty, cryptoKey);
 			integrityTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
 			integrityInitialized = true;
