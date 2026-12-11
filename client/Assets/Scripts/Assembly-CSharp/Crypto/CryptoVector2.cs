@@ -31,8 +31,7 @@ namespace Crypto
 
 		public void SetValue(Vector2 value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = new Vector2(random.Next(-5000, 5000), random.Next(-5000, 5000));
+			cryptoKey = new Vector2(CryptoIntegrityTag.RandomInt(-5000, 5000), CryptoIntegrityTag.RandomInt(-5000, 5000));
 			roundValue = new Vector2(value.x - (float)(int)value.x, value.y - (float)(int)value.y);
 			fakeValue = value;
 			hiddenValue = new Vector2(cryptoKey.x - (float)(int)value.x, cryptoKey.y - (float)(int)value.y);
