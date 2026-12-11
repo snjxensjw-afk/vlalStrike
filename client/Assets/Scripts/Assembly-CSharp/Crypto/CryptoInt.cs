@@ -28,8 +28,7 @@ namespace Crypto
 
 		public void SetValue(int value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-50000, 50000);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-50000, 50000);
 			fakeValue = value;
 			hiddenValue = cryptoKey - value;
 			RefreshIntegrityTag();
