@@ -82,23 +82,13 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
             Debug.LogWarning("[AntiCheat] protected-value monitor unavailable: " + exception.GetType().Name);
         }
 
-        try
-        {
-            WallHackDetector.StartDetection(OnWallHackDetected, Vector3.zero, 3);
-            if (WallHackDetector.Instance != null)
-            {
-                WallHackDetector.Instance.CheckWireframe = false;
-                WallHackDetector.Instance.CheckRigidbody = true;
-                WallHackDetector.Instance.CheckController = true;
-                WallHackDetector.Instance.CheckRaycast = true;
-                DontDestroyOnLoad(WallHackDetector.Instance.transform.root.gameObject);
-            }
-            Debug.Log("[AntiCheat] physics/raycast integrity probes started; wireframe probe unavailable without ACTk shader");
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning("[AntiCheat] wall-hack probes unavailable: " + exception.GetType().Name);
-        }
+        // ACTk's WallHackDetector creates persistent test geometry (including
+        // a service collider) in the live scene. That is not a real visibility
+        // test against this game's map and can pollute gameplay physics.
+        // Wall/occlusion decisions must use the authoritative server map/BVH
+        // path instead; do not spawn fake walls or colliders in player scenes.
+        Debug.Log("[AntiCheat] ACTk WallHackDetector disabled; server map raycasts remain authoritative.");
+
 
         if (Resources.Load<TextAsset>("fndid") == null)
         {
@@ -137,7 +127,6 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
     private static void OnSpeedHackDetected() => ReportDetection("speed-clock mismatch");
     private static void OnObscuredValueTampered() => ReportDetection("ACTk protected-value mismatch");
-    private static void OnWallHackDetected() => ReportDetection("client physics/raycast integrity warning");
     private static void OnInjectionDetected() => ReportDetection("unexpected managed assembly");
 
     private static void ReportDetection(string reason)
