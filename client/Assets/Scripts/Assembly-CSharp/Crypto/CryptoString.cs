@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using UnityEngine;
 
 namespace Crypto
@@ -29,13 +30,14 @@ namespace Crypto
 		{
 			System.Random random = new System.Random();
 			cryptoKey = random.Next(-500, 500);
-			hiddenValue = Encrypt(value, cryptoKey);
+			hiddenValue = Encrypt(value ?? string.Empty, cryptoKey);
 			integrityTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
 			integrityInitialized = true;
 		}
 
 		public static int[] Encrypt(string text, int key)
 		{
+			if (text == null) text = string.Empty;
 			int[] array = new int[text.Length];
 			for (int i = 0; i < text.Length; i++)
 			{
@@ -46,12 +48,13 @@ namespace Crypto
 
 		public static string Decrypt(int[] value, int key)
 		{
-			string text = string.Empty;
+			if (value == null || value.Length == 0) return string.Empty;
+			StringBuilder text = new StringBuilder(value.Length);
 			for (int i = 0; i < value.Length; i++)
 			{
-				text += (char)(value[i] - key - i);
+				text.Append((char)(value[i] - key - i));
 			}
-			return text;
+			return text.ToString();
 		}
 
 		private string GetValue()
@@ -79,12 +82,13 @@ namespace Crypto
 		{
 			unchecked
 			{
-				int hash = (int)2166136261;
-				hash = (hash ^ key) * 16777619;
+				int hash = CryptoIntegrityTag.Start;
+				hash = CryptoIntegrityTag.Add(hash, key);
+				hash = CryptoIntegrityTag.Add(hash, value == null ? -1 : value.Length);
 				if (value != null)
 				{
 					for (int i = 0; i < value.Length; i++)
-						hash = (hash ^ value[i]) * 16777619;
+						hash = CryptoIntegrityTag.Add(hash, value[i]);
 				}
 				return hash;
 			}
@@ -101,7 +105,7 @@ namespace Crypto
 
 		public bool Equals(CryptoString obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()
