@@ -70,6 +70,18 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
             Debug.LogWarning("[AntiCheat] speed monitor unavailable: " + exception.GetType().Name);
         }
 
+        // Register the project's custom CryptoInt/CryptoFloat tamper callback.
+        // Without this registration, CryptoDetector.Detected() had no listener.
+        try
+        {
+            Crypto.CryptoDetector.StartDetection(OnCryptoValueTampered);
+            Debug.Log("[AntiCheat] custom crypto-value monitor started");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[AntiCheat] custom crypto-value monitor unavailable: " + exception.GetType().Name);
+        }
+
         try
         {
             ObscuredCheatingDetector.StartDetection(OnObscuredValueTampered);
@@ -92,7 +104,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
 
         if (Resources.Load<TextAsset>("fndid") == null)
         {
-            Debug.LogWarning("[AntiCheat] assembly-signature monitor not started: Resources/fndid allow-list is absent");
+            Debug.LogWarning("[AntiCheat] managed-assembly allow-list monitor not started: Resources/fndid is absent; this detector would not verify modified bytes of existing assemblies");
         }
         else
         {
@@ -101,7 +113,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
                 InjectionDetector.StartDetection(OnInjectionDetected);
                 if (InjectionDetector.Instance != null)
                     DontDestroyOnLoad(InjectionDetector.Instance.transform.root.gameObject);
-                Debug.Log("[AntiCheat] assembly-signature monitor started");
+                Debug.Log("[AntiCheat] managed-assembly allow-list monitor started (unexpected loaded assemblies only; not binary integrity verification)");
             }
             catch (Exception exception)
             {
@@ -126,6 +138,7 @@ public sealed class AntiCheatBootstrap : MonoBehaviour
     }
 
     private static void OnSpeedHackDetected() => ReportDetection("speed-clock mismatch");
+    private static void OnCryptoValueTampered() => ReportDetection("custom crypto-value mismatch");
     private static void OnObscuredValueTampered() => ReportDetection("ACTk protected-value mismatch");
     private static void OnInjectionDetected() => ReportDetection("unexpected managed assembly");
 

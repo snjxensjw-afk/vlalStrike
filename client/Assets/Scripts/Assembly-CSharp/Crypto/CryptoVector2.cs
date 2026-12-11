@@ -18,6 +18,12 @@ namespace Crypto
 		[SerializeField]
 		private Vector2 fakeValue;
 
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoVector2(Vector2 value)
 		{
 			SetValue(value);
@@ -25,17 +31,40 @@ namespace Crypto
 
 		public void SetValue(Vector2 value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = new Vector2(random.Next(-5000, 5000), random.Next(-5000, 5000));
+			cryptoKey = new Vector2(CryptoIntegrityTag.RandomInt(-5000, 5000), CryptoIntegrityTag.RandomInt(-5000, 5000));
 			roundValue = new Vector2(value.x - (float)(int)value.x, value.y - (float)(int)value.y);
 			fakeValue = value;
 			hiddenValue = new Vector2(cryptoKey.x - (float)(int)value.x, cryptoKey.y - (float)(int)value.y);
+			RefreshIntegrityTag();
+		}
+
+		private void RefreshIntegrityTag()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			integrityTag = hash;
+			integrityInitialized = true;
+		}
+
+		private void CheckIntegrity()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			if (!integrityInitialized) { RefreshIntegrityTag(); return; }
+			if (integrityTag != hash) CryptoDetector.Detected();
 		}
 
 		private Vector2 GetValue()
 		{
+			CheckIntegrity();
 			Vector2 vector = new Vector2(cryptoKey.x - hiddenValue.x + roundValue.x, cryptoKey.y - hiddenValue.y + roundValue.y);
-			if (vector != fakeValue)
+			if (!vector.Equals(fakeValue))
 			{
 				CryptoDetector.Detected();
 			}
@@ -53,7 +82,7 @@ namespace Crypto
 
 		public bool Equals(CryptoVector2 obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()
@@ -73,7 +102,7 @@ namespace Crypto
 
 		public static implicit operator Vector2(CryptoVector2 value)
 		{
-			return value.GetValue();
+			return ReferenceEquals(value, null) ? Vector2.zero : value.GetValue();
 		}
 	}
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using UnityEngine;
 
 namespace Crypto
@@ -12,6 +13,14 @@ namespace Crypto
 		[SerializeField]
 		private int[] hiddenValue;
 
+		// Lightweight serialized consistency tag. This is tamper telemetry, not
+		// a cryptographic secret; client memory can still be modified by an attacker.
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoString(string value)
 		{
 			SetValue(value);
@@ -19,13 +28,15 @@ namespace Crypto
 
 		public void SetValue(string value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-500, 500);
-			hiddenValue = Encrypt(value, cryptoKey);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-500, 500);
+			hiddenValue = Encrypt(value ?? string.Empty, cryptoKey);
+			integrityTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
+			integrityInitialized = true;
 		}
 
 		public static int[] Encrypt(string text, int key)
 		{
+			if (text == null) text = string.Empty;
 			int[] array = new int[text.Length];
 			for (int i = 0; i < text.Length; i++)
 			{
@@ -36,12 +47,13 @@ namespace Crypto
 
 		public static string Decrypt(int[] value, int key)
 		{
-			string text = string.Empty;
+			if (value == null || value.Length == 0) return string.Empty;
+			StringBuilder text = new StringBuilder(value.Length);
 			for (int i = 0; i < value.Length; i++)
 			{
-				text += (char)(value[i] - key - i);
+				text.Append((char)(value[i] - key - i));
 			}
-			return text;
+			return text.ToString();
 		}
 
 		private string GetValue()
@@ -51,7 +63,34 @@ namespace Crypto
 			{
 				result = Decrypt(hiddenValue, cryptoKey);
 			}
+			int currentTag = CalculateIntegrityTag(hiddenValue, cryptoKey);
+			if (!integrityInitialized)
+			{
+				// One-time migration for values serialized before the integrity tag existed.
+				integrityTag = currentTag;
+				integrityInitialized = true;
+			}
+			else if (integrityTag != currentTag)
+			{
+				CryptoDetector.Detected();
+			}
 			return result;
+		}
+
+		private static int CalculateIntegrityTag(int[] value, int key)
+		{
+			unchecked
+			{
+				int hash = CryptoIntegrityTag.Start;
+				hash = CryptoIntegrityTag.Add(hash, key);
+				hash = CryptoIntegrityTag.Add(hash, value == null ? -1 : value.Length);
+				if (value != null)
+				{
+					for (int i = 0; i < value.Length; i++)
+						hash = CryptoIntegrityTag.Add(hash, value[i]);
+				}
+				return hash;
+			}
 		}
 
 		public override bool Equals(object obj)
@@ -65,7 +104,7 @@ namespace Crypto
 
 		public bool Equals(CryptoString obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()

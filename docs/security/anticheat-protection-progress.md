@@ -1,6 +1,6 @@
 # Anti-cheat protection coverage and completion tracker
 
-Branch: `security/evidence-dossier-trust-model` (PR #11)
+Branch: `security/crypto-detector-wiring` (draft PR #14; builds on the merged evidence-dossier work from PR #11)
 Scope: anti-cheat only. Authentication, Firebase, account identity, inventory, and database schema are out of scope.
 
 ## What “100%” means
@@ -19,7 +19,7 @@ This document provides **100% coverage of the planned protection-barrier invento
 | B06 | Input protocol integrity | Improved: strict v7 packet size, bounded queue/rate, finite-value checks, stale-sequence rejection, and a 4096-frame forward-jump guard; a rejected jump does not advance the session sequence | Test malformed, duplicate, stale, reordered, burst, truncated, non-finite, out-of-range and sequence-jump frames; malformed input is diagnostic, not strong proof |
 | B07 | Network abuse / rate limits | Improved: packet ceiling, per-tick queue limits, valid-activity accounting, and aggregated malformed/unknown packet evidence exist | Test packet floods, jitter, loss, reordering, reconnects, malformed payloads, and server load; distinguish abuse from ordinary poor connectivity |
 | B08 | Device / Root / Emulator / runtime integrity | Advisory only: client heuristics exist | Add platform-supported attestation only if owner supplies supported integration; never permanently penalize on root/emulator heuristics alone |
-| B09 | Client integrity / tamper telemetry | Advisory only: ACTk/client events are untrusted; diagnostic payloads are capped at 1024 encoded bytes and trailing data is rejected | Validate schema, size, rate and freshness; treat as investigation signals only because clients can be modified or spoofed |
+| B09 | Client integrity / tamper telemetry | Advisory only: ACTk/client events are untrusted; custom CryptoBool/Int/Float/String/Vector2/Vector3 values now carry serialized consistency tags; diagnostic payloads are capped at 1024 encoded bytes and trailing data is rejected. ACTk assembly monitoring remains disabled because Resources/fndid is absent | Validate schema, size, rate and freshness; treat as investigation signals only because clients can be modified or spoofed |
 | B10 | Evidence dossier | Improved: bounded 64-entry session ring, bounded dedup index, monotonic event ids, detector version and match context | Add deterministic event IDs, detector version, match/tick context, provenance, expiry and export/owner review; preserve memory bounds |
 | B11 | Trust score / evidence aggregation | Partial: movement and repeated server-protocol anomalies can emit strong live evidence; client/device and ordinary rejected-input telemetry remain advisory | Calibrate penalties against test fixtures; ensure duplicate signals do not stack; test reset, ordering, cap, and independent-category requirements |
 | B12 | Permanent-action decision boundary | Eligibility logic is reachable through movement plus repeated protocol-anomaly evidence; durable account persistence and enforcement remain owner-managed and unimplemented in this scope | Owner-approved durable account storage, audit trail, appeal/review path and enforcement integration required before any permanent action |
@@ -40,14 +40,14 @@ This document provides **100% coverage of the planned protection-barrier invento
 - Five unknown packet ids or malformed fixed-size payloads within ten seconds produce one server protocol evidence event; a ten-second cooldown prevents packet-by-packet trust penalties. One isolated malformed packet does not reduce trust.
 - Permanent-action eligibility currently requires trust 0, at least five strong server-side signals, and at least two independent signal categories. The live strong categories in this scope are server movement and aggregated repeated protocol anomalies. The profile does not persist accounts or apply bans.
 - The profile and dossier are session-local. No cross-session persistence is claimed.
-- PR #11 remains open; this branch has not been merged into `main`.
+- PR #11 was merged into `main` on 2026-12-09. PR #14 is a separate draft branch and has not been merged. Its client-side Crypto* consistency checks are source-reviewed only; Unity/Android build and runtime tamper tests are still outstanding.
 
 ## Work order
 
 1. Close B01-B03 using server-authoritative physics and collision tests.
 2. Build B05 only from defensible server evidence; keep sensitivity-independent and avoid turn-speed thresholds.
 3. Continue B06-B07 with adversarial protocol/network tests; B06 now rejects implausible sequence jumps without advancing the accepted sequence.
-4. Improve B10-B11 with deterministic evidence provenance and end-to-end tests.
+4. Improve B09-B11 with Unity-side serialization/tamper tests and detector-to-dossier-to-trust end-to-end tests.
 5. Keep B04, B08 and B09 advisory until independently corroborated.
 6. Define B12 with the repository owner; do not implement database or account enforcement without their approval.
 7. Complete B13-B16 with CI, Unity builds, physical-device tests, real matches and operational review.

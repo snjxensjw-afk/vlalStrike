@@ -18,6 +18,12 @@ namespace Crypto
 		[SerializeField]
 		private float fakeValue;
 
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoFloat(float value)
 		{
 			SetValue(value);
@@ -25,17 +31,40 @@ namespace Crypto
 
 		public void SetValue(float value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-5000, 5000);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-5000, 5000);
 			roundValue = value - (float)(int)value;
 			fakeValue = value;
 			hiddenValue = cryptoKey - (int)value;
+			RefreshIntegrityTag();
+		}
+
+		private void RefreshIntegrityTag()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			integrityTag = hash;
+			integrityInitialized = true;
+		}
+
+		private void CheckIntegrity()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, roundValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			if (!integrityInitialized) { RefreshIntegrityTag(); return; }
+			if (integrityTag != hash) CryptoDetector.Detected();
 		}
 
 		private float GetValue()
 		{
+			CheckIntegrity();
 			float num = (float)(cryptoKey - hiddenValue) + roundValue;
-			if (num != fakeValue)
+			if (!num.Equals(fakeValue))
 			{
 				CryptoDetector.Detected();
 			}
@@ -44,16 +73,12 @@ namespace Crypto
 
 		public override bool Equals(object obj)
 		{
-			if (!(obj is CryptoFloat))
-			{
-				return false;
-			}
-			return Equals((CryptoFloat)obj);
+			return obj is CryptoFloat && Equals((CryptoFloat)obj);
 		}
 
 		public bool Equals(CryptoFloat obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()

@@ -12,6 +12,12 @@ namespace Crypto
 		[SerializeField]
 		private bool fakeValue;
 
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoBool(bool value)
 		{
 			SetValue(value);
@@ -21,12 +27,12 @@ namespace Crypto
 		{
 			fakeValue = value;
 			hiddenValue = GetRandomValue(value);
+			RefreshIntegrityTag();
 		}
 
 		private int GetRandomValue(bool even)
 		{
-			System.Random random = new System.Random();
-			int num = random.Next(0, 5000);
+			int num = CryptoIntegrityTag.RandomInt(0, 5000);
 			if (num % 2 == ((!even) ? 1 : 0))
 			{
 				return num;
@@ -34,8 +40,27 @@ namespace Crypto
 			return num + 1;
 		}
 
+		private void RefreshIntegrityTag()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			integrityTag = hash;
+			integrityInitialized = true;
+		}
+
+		private void CheckIntegrity()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			if (!integrityInitialized) { RefreshIntegrityTag(); return; }
+			if (integrityTag != hash) CryptoDetector.Detected();
+		}
+
 		private bool GetValue()
 		{
+			CheckIntegrity();
 			bool flag = hiddenValue % 2 == 0;
 			if (flag != fakeValue)
 			{
@@ -46,16 +71,12 @@ namespace Crypto
 
 		public override bool Equals(object obj)
 		{
-			if (!(obj is CryptoBool))
-			{
-				return false;
-			}
-			return Equals((CryptoBool)obj);
+			return obj is CryptoBool && Equals((CryptoBool)obj);
 		}
 
 		public bool Equals(CryptoBool obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()
@@ -75,11 +96,7 @@ namespace Crypto
 
 		public static implicit operator bool(CryptoBool value)
 		{
-			if (value == null)
-			{
-				value = new CryptoBool(false);
-			}
-			return value.GetValue();
+			return ReferenceEquals(value, null) ? false : value.GetValue();
 		}
 	}
 }

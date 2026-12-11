@@ -15,6 +15,12 @@ namespace Crypto
 		[SerializeField]
 		private int fakeValue;
 
+		[SerializeField]
+		private int integrityTag;
+
+		[SerializeField]
+		private bool integrityInitialized;
+
 		private CryptoInt(int value)
 		{
 			SetValue(value);
@@ -22,14 +28,35 @@ namespace Crypto
 
 		public void SetValue(int value)
 		{
-			System.Random random = new System.Random();
-			cryptoKey = random.Next(-50000, 50000);
+			cryptoKey = CryptoIntegrityTag.RandomInt(-50000, 50000);
 			fakeValue = value;
 			hiddenValue = cryptoKey - value;
+			RefreshIntegrityTag();
+		}
+
+		private void RefreshIntegrityTag()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			integrityTag = hash;
+			integrityInitialized = true;
+		}
+
+		private void CheckIntegrity()
+		{
+			int hash = CryptoIntegrityTag.Start;
+			hash = CryptoIntegrityTag.Add(hash, cryptoKey);
+			hash = CryptoIntegrityTag.Add(hash, hiddenValue);
+			hash = CryptoIntegrityTag.Add(hash, fakeValue);
+			if (!integrityInitialized) { RefreshIntegrityTag(); return; }
+			if (integrityTag != hash) CryptoDetector.Detected();
 		}
 
 		private int GetValue()
 		{
+			CheckIntegrity();
 			int num = cryptoKey - hiddenValue;
 			if (num != fakeValue)
 			{
@@ -40,16 +67,12 @@ namespace Crypto
 
 		public override bool Equals(object obj)
 		{
-			if (!(obj is CryptoInt))
-			{
-				return false;
-			}
-			return Equals((CryptoInt)obj);
+			return obj is CryptoInt && Equals((CryptoInt)obj);
 		}
 
 		public bool Equals(CryptoInt obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()

@@ -23,6 +23,8 @@ public sealed class NetServer
         public int LegacyInputCount;
         public float LastInputDropLog;
         public float LastDiagAt;
+        public float LastPacketErrorLog;
+        public int PacketErrors;
         public float ConnectedAt;
         public float LastPacketAt;
         public int Packets;
@@ -174,6 +176,13 @@ public sealed class NetServer
             if (!_sessions.TryGetValue(peer, out Session? session)) return;
 
             float now = Now;
+            if (reader.AvailableBytes == 0)
+            {
+                // Empty datagrams are malformed protocol input, but one such
+                // packet is only a diagnostic observation, never a penalty.
+                RecordProtocolAnomaly(session, byte.MaxValue, now);
+                return;
+            }
             if (now - session.WindowStart >= 1f)
             {
                 session.WindowStart = now;
@@ -279,7 +288,23 @@ public sealed class NetServer
         }
         catch (Exception ex)
         {
-            Log($"packet error from {peer.Address}: {ex.Message}");
+            // Malformed payloads must not be able to flood server logs. Keep a
+            // bounded per-session count and emit at most one summary per second.
+            if (_sessions.TryGetValue(peer, out Session? failedSession))
+            {
+                failedSession.PacketErrors++;
+                float errorNow = Now;
+                if (errorNow - failedSession.LastPacketErrorLog >= 1f)
+                {
+                    Log($"packet processing errors from {peer.Address}: {failedSession.PacketErrors} in interval (last={ex.GetType().Name})");
+                    failedSession.PacketErrors = 0;
+                    failedSession.LastPacketErrorLog = errorNow;
+                }
+            }
+            else
+            {
+                Log($"packet processing error from {peer.Address}: {ex.GetType().Name}");
+            }
         }
         finally
         {
