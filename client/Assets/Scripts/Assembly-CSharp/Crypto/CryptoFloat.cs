@@ -74,16 +74,12 @@ namespace Crypto
 
 		public override bool Equals(object obj)
 		{
-			if (!(obj is CryptoFloat))
-			{
-				return false;
-			}
-			return Equals((CryptoFloat)obj);
+			return obj is CryptoFloat && Equals((CryptoFloat)obj);
 		}
 
 		public bool Equals(CryptoFloat obj)
 		{
-			return GetValue() == obj.GetValue();
+			return !ReferenceEquals(obj, null) && GetValue() == obj.GetValue();
 		}
 
 		public override int GetHashCode()
