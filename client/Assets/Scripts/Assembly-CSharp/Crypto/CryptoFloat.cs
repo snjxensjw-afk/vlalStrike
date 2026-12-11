@@ -65,7 +65,7 @@ namespace Crypto
 		{
 			CheckIntegrity();
 			float num = (float)(cryptoKey - hiddenValue) + roundValue;
-			if (num != fakeValue)
+			if (!num.Equals(fakeValue))
 			{
 				CryptoDetector.Detected();
 			}
